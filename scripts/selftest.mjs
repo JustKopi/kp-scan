@@ -6,7 +6,7 @@ import {existsSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import sharp from 'sharp';
 import {DIM, Matcher, matchGuide} from '../public/scan/core.js';
-import {pickByText} from '../public/scan/ocr-match.js';
+import {pickByText, textCanDecide} from '../public/scan/ocr-match.js';
 import Tesseract from 'tesseract.js';
 
 const N = Number(process.env.SELFTEST_N || 400);
@@ -93,7 +93,7 @@ for (const code of sample) {
   const acc = d.score >= THRESHOLD && d.margin >= MARGIN;
   ok += right; accepted += acc; wrongAccepted += acc && !right;
   if (!right) confusions.push(`${code} → ${d.code} (${d.score.toFixed(2)}/${d.margin.toFixed(2)})${acc ? ' ACCEPTED' : ''}`);
-  if (d.margin < 0.1 || d.closeVariants.length > 0) {
+  if (textCanDecide(d)) {
     ocrStats.ambiguous++;
     const {text, ms: took} = await stripText(bytes, m.width > m.height);
     ocrStats.ms += took; ocrStats.runs++;
@@ -110,6 +110,6 @@ const n = sample.length - missing;
 console.log(`[selftest] ${n} simulated photos of real cards`);
 console.log(`[selftest] top-1 correct: ${ok} (${(100 * ok / n).toFixed(1)}%) · accepted on a single frame: ${accepted} (${(100 * accepted / n).toFixed(1)}%) · wrongly accepted: ${wrongAccepted} · avg ${(ms / n).toFixed(1)} ms`);
 console.log('[selftest] confusions:\n  ' + confusions.slice(0, 40).join('\n  '));
-console.log(`[selftest] text tie-break: ${ocrStats.ambiguous} unclear scans · text decided ${ocrStats.picked} (right ${ocrStats.pickedRight}, wrong ${ocrStats.pickedWrong}) · exact card right before ${ocrStats.rightBefore} → after ${ocrStats.rightAfter} · avg ${(ocrStats.ms / Math.max(1, ocrStats.runs)).toFixed(0)} ms (Node, server CPU)`);
+console.log(`[selftest] text tie-break: ran on ${ocrStats.ambiguous} of ${n} scans · text decided ${ocrStats.picked} (right ${ocrStats.pickedRight}, wrong ${ocrStats.pickedWrong}) · exact card right before ${ocrStats.rightBefore} → after ${ocrStats.rightAfter} · avg ${(ocrStats.ms / Math.max(1, ocrStats.runs)).toFixed(0)} ms (Node, server CPU)`);
 console.log('[selftest] sample OCR text:\n  ' + ocrSamples.join('\n  '));
 await ocr.terminate();

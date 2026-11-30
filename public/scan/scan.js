@@ -1,7 +1,7 @@
 import {CARD_ASPECT, ScanTracker, foilSignal, matchGuide} from './core.js';
 import {loadIndex} from './index-builder.js';
 import {collectorStrip, loadOcr, readText} from './ocr.js';
-import {pickByText} from './ocr-match.js';
+import {pickByText, textCanDecide} from './ocr-match.js';
 import * as store from '../store.js';
 import {mountProfiles, profileName} from '../profiles.js';
 import {mountNav} from '../nav.js';
@@ -435,7 +435,7 @@ let reading = false;
 let textNext = null; // {rejected: code} after an undo; consumed by the next scan
 
 function needsText(decision) {
-  return Boolean(textNext) || decision.margin < 0.1 || decision.closeVariants.length > 0;
+  return Boolean(textNext) || textCanDecide(decision);
 }
 
 async function resolveWithText(decision, signal, videoGuide) {

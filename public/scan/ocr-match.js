@@ -37,3 +37,18 @@ export function pickByText(text, candidates) {
   if (second && second.score >= best.score) return null; // the text does not separate them
   return best;
 }
+
+// Worth reading the text only if the close contenders differ in what is printed there
+// (set or collector number). Base and promo printings usually share it, so text cannot help.
+export function textCanDecide(decision, window = 0.1) {
+  const top = codeParts(decision.code);
+  if (!top) return false;
+  const close = [
+    ...decision.candidates.filter(c => c.score >= decision.score - window).map(c => c.code),
+    ...(decision.closeVariants || []),
+  ];
+  return close.some(code => {
+    const p = codeParts(code);
+    return p && (p.set !== top.set || p.number !== top.number || p.prefix !== top.prefix);
+  });
+}
