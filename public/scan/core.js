@@ -240,9 +240,12 @@ export class Matcher {
     // A small family (base + promo, alt art) is always offered: those printings are near-identical.
     const smallFamily = (this.families.get(family) || []).length <= 4 ? [...related] : [];
     const variants = [...new Set([...close, ...smallFamily])].slice(0, 6);
+    // Related printings that scored almost the same: the picture alone cannot tell them apart.
+    const closeVariants = ranked.filter(entry => related.has(entry.code) && entry.score >= top.score - 0.05).map(entry => entry.code);
     return {
       code: top.code, score: top.score, margin: top.score - (rival?.score ?? 0),
-      rival: rival?.code ?? null, variants, query: top.query, row: top.row,
+      rival: rival?.code ?? null, variants, closeVariants, query: top.query, row: top.row,
+      candidates: ranked.slice(0, 8).map(entry => ({code: entry.code, score: entry.score})),
     };
   }
 }

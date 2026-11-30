@@ -5,22 +5,34 @@ const browser = await chromium.launch({executablePath: '/usr/bin/google-chrome'}
 const page = await browser.newPage({viewport: {width: 390, height: 844}, deviceScaleFactor: 2, isMobile: true});
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
+await page.route(/dotgg/, r => r.abort());
+await page.route(/data\/prices\.json/, r => r.fulfill({contentType: 'application/json', body: JSON.stringify({
+  createdAt: '2026-11-30T05:00:00+0100', checkedAt: new Date().toISOString(),
+  exchangeRate: {date: '2026-11-28', huf: 390}, prices: {'897877': [0.05, 0.2]}})}));
 await page.goto('http://localhost:8080/kp-scan/');
 await page.waitForSelector('#content .tile');
-console.log('total', await page.textContent('#total'), 'unique', await page.textContent('#unique'), 'import visible', await page.isVisible('#collection-import'));
+console.log('total', await page.textContent('#total'), 'steppers on tiles:', await page.$$eval('#content [data-step]', b => b.length));
 await page.fill('#search', 'VEN-001');
 await page.waitForTimeout(300);
 await page.click('#content [data-id]');
 await page.waitForSelector('.copy-editor');
 const before = await page.$$eval('.copy-row output', o => o.map(x => x.textContent));
+let asked = '';
+page.once('dialog', d => { asked = d.message(); d.dismiss(); });
+await page.click('.copy-row[data-finish="normal"] [data-step="1"]');
+await page.waitForTimeout(300);
+const afterCancel = await page.$$eval('.copy-row output', o => o.map(x => x.textContent));
+page.once('dialog', d => d.accept());
 await page.click('.copy-row[data-finish="normal"] [data-step="1"]');
 await page.waitForFunction(() => document.querySelector('.copy-status')?.textContent.match(/Saved|Mentve/));
 const after = await page.$$eval('.copy-row output', o => o.map(x => x.textContent));
-console.log('copies before', before, 'after', after);
+console.log('asked:', asked, '| before', before, 'after cancel', afterCancel, 'after ok', after);
 await page.screenshot({path: '/tmp/detail.png'});
 await page.keyboard.press('Escape');
 await page.fill('#search', '');
-await page.evaluate(() => scrollTo(0, 0));
-await page.screenshot({path: '/tmp/home.png'});
+const tileBefore = await page.textContent('#content .tile .tile-prices .market');
+await page.click('#total-currency');
+await page.waitForTimeout(300);
+console.log('tile price EUR→HUF toggle:', tileBefore, '→', await page.textContent('#content .tile .tile-prices .market'));
 console.log('errors', errors);
 await browser.close();

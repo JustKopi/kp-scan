@@ -1,0 +1,39 @@
+// Picks a card among visually similar candidates using text read from the card
+// (collector code / number and the card name). Pure function, shared with the build self-test.
+
+const clean = text => String(text).toUpperCase().replace(/[^A-Z0-9/\s-]/g, ' ').replace(/\s+/g, ' ');
+
+function codeParts(code) {
+  const m = String(code).toUpperCase().match(/^([A-Z0-9]+)-([A-Z]*)(\d+)/);
+  return m ? {set: m[1], prefix: m[2], number: Number(m[3])} : null;
+}
+
+// candidates: [{code, name}] — returns {code, score, reason} or null when the text decides nothing.
+export function pickByText(text, candidates) {
+  const t = clean(text);
+  if (!t.trim()) return null;
+  const pairs = [];        // SET + number, e.g. "OGN 257", "OGN-257"
+  for (const m of t.matchAll(/\b([A-Z]{3})\s*[-·.\s]?\s*([A-Z]?)(\d{1,3})\b/g)) pairs.push({set: m[1], prefix: m[2], number: Number(m[3])});
+  const numbers = [];      // "257/298"
+  for (const m of t.matchAll(/\b(\d{1,3})\s*\/\s*(\d{2,3})\b/g)) numbers.push(Number(m[1]));
+  const words = new Set(t.split(' ').filter(w => w.length >= 3));
+  const scored = candidates.map(candidate => {
+    const parts = codeParts(candidate.code);
+    let score = 0;
+    const reasons = [];
+    if (parts) {
+      if (pairs.some(p => p.set === parts.set && p.number === parts.number && (!parts.prefix || p.prefix === parts.prefix))) { score += 4; reasons.push('code'); }
+      else if (numbers.includes(parts.number)) { score += 1.5; reasons.push('number'); }
+    }
+    const nameWords = clean(candidate.name || '').split(' ').filter(w => w.length >= 3);
+    if (nameWords.length) {
+      const hit = nameWords.filter(w => words.has(w)).length / nameWords.length;
+      if (hit >= 0.5) { score += 2 * hit; reasons.push('name'); }
+    }
+    return {code: candidate.code, score, reason: reasons.join('+')};
+  }).sort((a, b) => b.score - a.score);
+  const [best, second] = scored;
+  if (!best || best.score <= 0) return null;
+  if (second && second.score >= best.score) return null; // the text does not separate them
+  return best;
+}

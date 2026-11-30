@@ -81,7 +81,7 @@ self.addEventListener('fetch', event => {
     }
   } else if (request.destination === 'image') {
     event.respondWith(cacheFirst(request, IMAGE_CACHE).catch(() => fetch(request)));
-  } else if (/opencv\.js$/.test(url.pathname)) {
+  } else if (/opencv\.js$|tesseract|traineddata/.test(url.pathname)) {
     event.respondWith(cacheFirst(request, LIB_CACHE));
   }
 });

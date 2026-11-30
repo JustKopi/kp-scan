@@ -1,5 +1,7 @@
 import {CARD_ASPECT, ScanTracker, foilSignal, matchGuide} from './core.js';
 import {loadIndex} from './index-builder.js';
+import {collectorStrip, loadOcr, readText} from './ocr.js';
+import {pickByText} from './ocr-match.js';
 import * as store from '../store.js';
 import {mountProfiles, profileName} from '../profiles.js';
 import {mountNav} from '../nav.js';
@@ -34,6 +36,7 @@ const TEXT = {
     cvFailed: 'A többlapos felismerő nem töltött be (OpenCV). Az egyesével szkennelés működik.',
     multiMissing: 'Ha egy lapot nem jelöltem be a képen, azt nem találtam – azt szkenneld egyesével.',
     noMatches: 'Nincs találat',
+    ocrLoading: 'Szövegfelismerő betöltése (csak először)…', ocrReading: 'Kód olvasása…', byCode: 'kód alapján',
     scanningFor: 'Ide szkennelsz:', profileNow: 'Most ide szkennelsz: {name}',
     foilLearned: 'Automatikusan hangolva {count} lapod alapján (a javításaidból tanul).', foilManual: 'Kézzel beállítva.', foilAuto: 'Tanuljon a javításaimból',
     notThis: '✕ Nem ez – visszavonás', next: 'Tovább', confirmDelay: 'Megerősítő kép ideje (mp)', undone: 'Visszavonva',
@@ -71,6 +74,7 @@ const TEXT = {
     cvFailed: 'The multi-card detector (OpenCV) failed to load. One-by-one scanning still works.',
     multiMissing: 'Any card not outlined in the photo was not found – scan it on its own.',
     noMatches: 'No matches',
+    ocrLoading: 'Loading text recognition (first time only)…', ocrReading: 'Reading the code…', byCode: 'by code',
     scanningFor: 'Scanning into:', profileNow: 'Now scanning into: {name}',
     foilLearned: 'Tuned automatically from {count} of your cards (learns from your corrections).', foilManual: 'Set manually.', foilAuto: 'Learn from my corrections',
     notThis: '✕ Not this – undo', next: 'Next', confirmDelay: 'Confirmation time (s)', undone: 'Undone',
@@ -233,6 +237,7 @@ function changeItem(item, {code = item.code, finish = item.finish}) {
 }
 
 function undoItem(item) {
+  textNext = {rejected: item.code}; // read the code on the next scan
   item.recorded = true; // a wrong card says nothing about foil
   enqueue(item.code, item.finish, -1, item.profile);
   session.splice(session.indexOf(item), 1);
@@ -301,6 +306,8 @@ async function startCamera() {
   $('torch').hidden = !caps.torch;
   $('start').hidden = true;
   running = true;
+  // Fetch the text recogniser in the background so the first unclear card does not wait.
+  setTimeout(() => loadOcr().catch(() => {}), 4000);
   loop();
   return true;
 }
@@ -348,6 +355,7 @@ function grabGuide() {
   return {
     img: {data, width: crop.width, height: crop.height},
     guide: {x: (g.x - rx) * k, y: (g.y - ry) * k, w: g.w * k, h: g.h * k},
+    videoGuide: g,
   };
 }
 
@@ -356,7 +364,7 @@ function loop() {
   if (!running) return;
   const video = $('video');
   const next = () => video.requestVideoFrameCallback ? video.requestVideoFrameCallback(loop) : setTimeout(loop, 66);
-  if (mode !== 'single' || busy || !matcher || document.hidden) { next(); return; }
+  if (mode !== 'single' || busy || reading || !matcher || document.hidden) { next(); return; }
   busy = true;
   try {
     if (confirming) {
@@ -378,13 +386,9 @@ function processFrame() {
   $('guide').dataset.state = result.state;
   const debug = settings.debug && decision ? ` · ${decision.code} ${decision.score.toFixed(2)}/${decision.margin.toFixed(2)}` : '';
   if (result.state === 'accepted') {
-    const {code, row, variants} = result.decision;
-    const card = catalog.get(code);
-    const signal = foilSignal(matcher, row, result.queries);
-    const {finish, auto} = decideFinish(card, signal);
-    addCard(code, {finish, auto, variants, signal});
-    beep(finish === 'foil' ? 'foil' : 'ok');
-    showConfirm(session[0], card);
+    const signal = foilSignal(matcher, result.decision.row, result.queries);
+    if (needsText(result.decision)) { resolveWithText(result.decision, signal, frame.videoGuide); return; }
+    commitScan(result.decision.code, result.decision, signal, null);
     setHint(t('removeCard') + debug);
   } else if (result.state === 'locked') {
     setHint(t('removeCard') + debug);
@@ -397,7 +401,7 @@ function processFrame() {
 
 /* ---------- big confirmation: scanning pauses while it shows ---------- */
 let confirming = null;
-function showConfirm(item, card) {
+function showConfirm(item, card, method = null) {
   if (!(settings.delay > 0)) { flash(card, item.finish); return; }
   clearTimeout(confirming?.timer);
   const el = $('confirm');
@@ -405,7 +409,8 @@ function showConfirm(item, card) {
   $('confirm-image').src = card.image;
   $('confirm-image').alt = card.name;
   $('confirm-name').textContent = card.name;
-  $('confirm-meta').textContent = `${item.code} · ${card.rarity || ''} · ${t(item.finish)}`.replace(' ·  ·', ' ·');
+  $('confirm-meta').textContent = (`${item.code} · ${card.rarity || ''} · ${t(item.finish)}`.replace(' ·  ·', ' ·'))
+    + (method === 'text' ? ' · ' + t('byCode') : '');
   el.hidden = false;
   const bar = $('confirm-bar');
   bar.animate?.([{transform: 'scaleX(1)'}, {transform: 'scaleX(0)'}], {duration: settings.delay * 1000, easing: 'linear', fill: 'forwards'});
@@ -423,6 +428,54 @@ $('confirm-undo').onclick = () => {
   hideConfirm();
   if (item && session.includes(item)) { undoItem(item); beep('undo'); setHint(t('undone')); }
 };
+
+/* ---------- text recognition as a tie-breaker ---------- */
+// Used when the picture is not decisive, or once right after the user undid a scan.
+let reading = false;
+let textNext = null; // {rejected: code} after an undo; consumed by the next scan
+
+function needsText(decision) {
+  return Boolean(textNext) || decision.margin < 0.1 || decision.closeVariants.length > 0;
+}
+
+async function resolveWithText(decision, signal, videoGuide) {
+  reading = true;
+  const rejected = textNext?.rejected || null;
+  textNext = null;
+  const codes = [...new Set([...decision.candidates.map(c => c.code), ...decision.variants])];
+  const candidates = codes.map(code => ({code, name: catalog.get(code)?.name || ''}));
+  let picked = null;
+  try {
+    const loaded = loadOcr();
+    const slow = setTimeout(() => setHint(t('ocrLoading')), 400);
+    await Promise.race([loaded, new Promise((_, reject) => setTimeout(() => reject(new Error('slow')), 15000))]);
+    clearTimeout(slow);
+    setHint(t('ocrReading'));
+    // Two tries: the strip is tiny and one frame can be blurred.
+    for (let attempt = 0; attempt < 2 && !picked; attempt++) {
+      const text = await readText(collectorStrip($('video'), videoGuide || guideInVideo()));
+      picked = pickByText(text, candidates);
+      if (settings.debug) setHint('OCR: ' + text.replace(/\s+/g, ' ').trim().slice(0, 40));
+    }
+  } catch { /* fall back to the picture */ }
+  let code = picked?.code || decision.code;
+  if (!picked && rejected && code === rejected) {
+    code = decision.candidates.find(c => c.code !== rejected)?.code || code;
+  }
+  reading = false;
+  commitScan(code, decision, signal, picked ? 'text' : null);
+}
+
+function commitScan(code, decision, signal, method) {
+  const card = catalog.get(code);
+  if (!card) return;
+  const variants = [...new Set([decision.code, ...decision.variants, ...decision.closeVariants])].filter(c => c !== code);
+  const {finish, auto} = decideFinish(card, signal);
+  addCard(code, {finish, auto, variants, signal});
+  beep(finish === 'foil' ? 'foil' : 'ok');
+  showConfirm(session[0], card, method);
+  setHint(t('removeCard'));
+}
 
 // Largest card-shaped frame that fits the stage with a little room around it.
 function sizeGuide() {

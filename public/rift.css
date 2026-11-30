@@ -692,6 +692,7 @@ footer details[open] > :not(summary) { animation: reveal-footer .24s ease-out bo
   .tile-prices small { display: none; }
   .tile-prices .market { font-size: 12px; }
   .tile-prices .converted-price { display: none; }
+  .tile-prices .market { white-space: nowrap; }
   .miss-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .wish { width: 28px; height: 28px; font-size: 15px; }
   .set-title strong { font-size: 18px; }
@@ -729,3 +730,27 @@ footer details[open] > :not(summary) { animation: reveal-footer .24s ease-out bo
   .tile-step:only-child { grid-template-columns: 26px 1fr 26px; }
 }
 @media (max-width: 640px) { .tile-step.foil b::before { content: "✦ "; font-size: 12px; } }
+
+/* phone: compact card detail */
+@media (max-width: 640px) {
+  #modal { width: calc(100% - 16px); max-height: calc(100dvh - 16px); padding: 12px 14px; }
+  #modal > .close { min-height: 38px; padding: 6px 12px; margin-bottom: 6px; font-size: 14px; }
+  .detail { grid-template-columns: 1fr; gap: 8px; }
+  .detail-cover { width: auto; max-width: 150px; margin: 0 auto; }
+  .detail-cover img { max-height: 30dvh; width: auto; margin: auto; }
+  .detail-cover.battlefield-art { max-width: 260px; }
+  .detail .eyebrow { font-size: 11px; }
+  .detail h2 { font-size: 24px; margin: 2px 0; }
+  .detail p { font-size: 14px; line-height: 1.5; margin: 6px 0; }
+  .detail .card-rules { padding: 8px 10px; border-radius: 12px; font-size: 14px; }
+  .detail .zoom-trigger { min-height: 36px; padding: 4px 10px; font-size: 14px; gap: 6px; }
+  .detail h3 { font-size: 17px; margin: 6px 0; }
+  .detail .button { min-height: 40px; padding: 6px 12px; font-size: 14px; }
+  .detail .notice { font-size: 12px; }
+  .copy-editor { grid-template-columns: 1fr 1fr; gap: 6px 10px; margin: 8px 0; }
+  .copy-editor h3, .copy-status { grid-column: 1 / -1; }
+  .copy-row { gap: 4px; }
+  .copy-row span { min-width: 0; flex: 1; font-size: 14px; }
+  .copy-row output { min-width: 1.6em; font-size: 17px; }
+  .copy-row button { min-width: 38px; min-height: 38px; font-size: 18px; border-radius: 12px; }
+}

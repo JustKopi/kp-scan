@@ -22,15 +22,18 @@ const t = (key, vars = {}) => messages[language][key].replace(/\{(\w+)\}/g, (_, 
 const eur = value => value == null ? '—' : formats[language].eur.format(value);
 let exchangeRate;
 let panelCurrency = 'EUR';
+try { if (localStorage.getItem('riftbound-currency') === 'HUF') panelCurrency = 'HUF'; } catch {}
 
 function formatHuf(value) {
   return value == null || !exchangeRate ? '—' : formats[language].huf.format(Math.round(value * exchangeRate.huf));
 }
 
+// The chosen currency (EUR / HUF toggle) comes first; the other one is shown as a hint.
 function dualPrice(value) {
   if (value == null) return '—';
-  const converted = exchangeRate ? `<span class="converted-price">≈ ${formatHuf(value)}</span>` : '';
-  return `<span class="dual-price"><span>${eur(value)}</span>${converted}</span>`;
+  if (!exchangeRate) return `<span class="dual-price"><span>${eur(value)}</span></span>`;
+  const [main, other] = panelCurrency === 'HUF' ? [formatHuf(value), eur(value)] : [eur(value), formatHuf(value)];
+  return `<span class="dual-price"><span>${main}</span><span class="converted-price">≈ ${other}</span></span>`;
 }
 
 const finishes = [
@@ -126,7 +129,7 @@ function animateCurrency(button) {
         {translate: '0 0', boxShadow: '0 0 0 transparent'},
       ], {duration: 740, delay, easing: 'ease-in-out'}));
 
-      const currencySelector = panelCurrency === 'HUF' ? '.converted-price' : '.dual-price > span:first-child';
+      const currencySelector = '.dual-price > span:first-child';
       for (const price of target.querySelectorAll(currencySelector)) {
         currencyAnimations.push(price.animate([
           {textShadow: '0 0 0 transparent'},
@@ -144,6 +147,8 @@ for (const id of ['total-currency', 'results-currency']) {
   $(id).addEventListener('click', () => {
     if (!exchangeRate || !cards) return;
     panelCurrency = panelCurrency === 'EUR' ? 'HUF' : 'EUR';
+    try { localStorage.setItem('riftbound-currency', panelCurrency); } catch {}
+    render();
     renderValuationPanels(filteredCards);
     animateCurrency($(id));
   });
@@ -402,25 +407,14 @@ function galleryCard(card) {
     <span class="info">
       <span class="tile-title">${rune}<strong>${esc(card.name)}</strong></span>
       <small>${esc(card.code)} · ${esc(card.rarity)}</small>
-      ${canEdit ? tileSteppers(card) : `<span class="tile-count">${availableFinishes(card).map(({key, className}) =>
-        `<span class="${className}">${card[key]} ${t(key).toLowerCase()}</span>`).join(' · ')}</span>`}
+      <span class="tile-count">${availableFinishes(card).map(({key, className}) =>
+        `<span class="${className}">${card[key]} ${t(key).toLowerCase()}</span>`).join(' · ')}</span>
       <span class="tile-prices"><small>${availableFinishes(card).map(({key}) =>
         `${t(key)} ${dualPrice(card[key + 'Price'])}`).join('<br>')}</small><span class="market">${dualPrice(val(card))}</span></span>
     </span>
   </div>`;
 }
 
-// Quick − / + right on the tile, one row per finish.
-function tileSteppers(card) {
-  return `<span class="tile-steps">${availableFinishes(card).map(({key, className}) => `
-    <span class="tile-step ${className}">
-      <button type="button" data-step-code="${esc(card.code)}" data-step-finish="${key}" data-step="-1"
-        aria-label="${esc(t('decrease', {finish: t(key).toLowerCase()}))}" ${card[key] ? '' : 'disabled'}>−</button>
-      <b>${card[key]}</b><i>${esc(t(key).toLowerCase())}</i>
-      <button type="button" data-step-code="${esc(card.code)}" data-step-finish="${key}" data-step="1"
-        aria-label="${esc(t('increase', {finish: t(key).toLowerCase()}))}">+</button>
-    </span>`).join('')}</span>`;
-}
 const expandIcon = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/></svg>';
 
 function showCardImage(card) {
@@ -478,11 +472,14 @@ function bindCopyEditor(card) {
     const button = event.target.closest('[data-step]');
     if (!button) return;
     const finish = button.closest('[data-finish]').dataset.finish;
+    const step = Number(button.dataset.step);
+    const question = t(step > 0 ? 'confirmAdd' : 'confirmRemove', {finish: t(finish).toLowerCase(), name: card.name});
+    if (!confirm(question)) return;
     const status = editor.querySelector('.copy-status');
     for (const b of editor.querySelectorAll('button')) b.disabled = true;
     status.textContent = t('savingCopies');
     try {
-      await store.applyOps([{code: card.code, finish, delta: Number(button.dataset.step)}]);
+      await store.applyOps([{code: card.code, finish, delta: step}]);
       mergeCard({...card, ...await store.counts(card.code)});
       const updated = cards.find(item => item.id === card.id) || {...card, normal: 0, foil: 0};
       showCardDetail(updated);
@@ -530,17 +527,6 @@ $('content').addEventListener('keydown', event => {
 });
 
 $('content').addEventListener('click', async event => {
-  const step = event.target.closest('[data-step-code]');
-  if (step) {
-    step.disabled = true;
-    const code = step.dataset.stepCode;
-    await store.applyOps([{code, finish: step.dataset.stepFinish, delta: Number(step.dataset.step)}]);
-    const card = cards.find(item => item.code === code);
-    // Keep a card on screen at zero copies until the next full reload, so a mis-tap can be undone.
-    if (card) Object.assign(card, await store.counts(code));
-    if (priceSnapshot) applyPrices(priceSnapshot, true); else render();
-    return;
-  }
   const wish = event.target.closest('[data-wish]');
   if (wish) { store.toggleWish(wish.dataset.wish); render(); return; }
   const missing = event.target.closest('[data-code]');
