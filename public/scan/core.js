@@ -236,8 +236,10 @@ export class Matcher {
     related.delete(top.code);
     const rival = ranked.find(entry => entry.code !== top.code && !related.has(entry.code));
     // Offer the related printings that came close; they are one tap away in the scan list.
-    const variants = ranked.filter(entry => related.has(entry.code) && entry.score >= top.score - 0.1)
-      .map(entry => entry.code).slice(0, 6);
+    const close = ranked.filter(entry => related.has(entry.code) && entry.score >= top.score - 0.1).map(entry => entry.code);
+    // A small family (base + promo, alt art) is always offered: those printings are near-identical.
+    const smallFamily = (this.families.get(family) || []).length <= 4 ? [...related] : [];
+    const variants = [...new Set([...close, ...smallFamily])].slice(0, 6);
     return {
       code: top.code, score: top.score, margin: top.score - (rival?.score ?? 0),
       rival: rival?.code ?? null, variants, query: top.query, row: top.row,
