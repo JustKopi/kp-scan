@@ -61,8 +61,17 @@ function catalogEntry(row) {
       : cmid ? 'https://www.cardmarket.com/en/Riftbound/Products?idProduct=' + cmid : null,
     hasNormal: flag(row.hasNormal, flags[0]),
     hasFoil: flag(row.hasFoil, flags[1]),
+    cost: numberOrNull(row.cost),
+    might: numberOrNull(row.might),
+    power: numberOrNull(row.power),
+    tags: Array.isArray(row.tags) ? row.tags.map(String) : [],
+    banned: flag(row.banned, false),
+    errata: row.errata ? String(row.errata).replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ' ').replace(/[ \t]+/g, ' ').trim() : null,
+    promo: flag(row.promo, false),
+    d7: [numberOrNull(row.cmDelta7dPrice), numberOrNull(row.cmDelta7dPriceFoil)],
   };
 }
+const numberOrNull = v => v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v);
 
 async function loadCatalog() {
   if (!SOURCE_DIR) {
@@ -94,16 +103,22 @@ function parseCatalog(rows) {
 }
 
 /* ---------- prices ---------- */
+let averages = {}; // Cardmarket 1/7/30-day averages, used to seed a new price history
 async function loadPrices(catalog) {
   const wanted = new Set(catalog.cards.map(card => card.cmid).filter(Boolean));
+  if (SOURCE_DIR && existsSync(SOURCE_DIR + '/prices.json')) return JSON.parse(await readFile(SOURCE_DIR + '/prices.json', 'utf8'));
   try {
     if (SOURCE_DIR) throw new Error('offline');
     const [guide, xml] = await Promise.all([fetchRetry(PRICE_GUIDE, {timeout: 90000}), fetchRetry(ECB, {as: 'text'}).catch(() => '')]);
     if (!Array.isArray(guide.priceGuides)) throw new Error('price guide shape');
     const prices = {};
+    averages = {};
     for (const p of guide.priceGuides) {
       const id = String(p.idProduct);
-      if (wanted.has(id)) prices[id] = [p.trend ?? null, p['trend-foil'] ?? null];
+      if (wanted.has(id)) {
+        prices[id] = [p.trend ?? null, p['trend-foil'] ?? null];
+        averages[id] = {a1: [p.avg1 ?? null, p['avg1-foil'] ?? null], a7: [p.avg7 ?? null, p['avg7-foil'] ?? null], a30: [p.avg30 ?? null, p['avg30-foil'] ?? null]};
+      }
     }
     const date = xml.match(/\btime=['"](\d{4}-\d{2}-\d{2})['"]/)?.[1];
     const huf = Number(xml.match(/\bcurrency=['"]HUF['"]\s+rate=['"]([\d.]+)['"]/)?.[1]);
@@ -173,6 +188,64 @@ async function buildIndex(catalog) {
   return {meta, bin};
 }
 
+/* ---------- price history (kept on the "data" branch by the GitHub Action) ---------- */
+const HISTORY_DIR = process.env.HISTORY_DIR || '';
+const cents = v => v == null || !(v > 0) ? null : Math.round(v * 100);
+
+async function buildHistory(catalog, prices) {
+  if (!HISTORY_DIR || !prices.createdAt) return null;
+  const {readdir} = await import('node:fs/promises');
+  const dir = HISTORY_DIR + '/prices';
+  await mkdir(dir, {recursive: true});
+  const today = new Date().toISOString().slice(0, 10);
+  const snapshot = {};
+  for (const [id, [t, tf]] of Object.entries(prices.prices)) snapshot[id] = [cents(t), cents(tf)];
+  await writeFile(`${dir}/${today}.json`, JSON.stringify(snapshot));
+  let files = (await readdir(dir)).filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort();
+  // A brand-new history starts with Cardmarket's own 30/7/1-day averages as approximate points.
+  if (files.length < 3 && Object.keys(averages).length) {
+    const day = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+    for (const [n, key] of [[30, 'a30'], [7, 'a7'], [1, 'a1']]) {
+      const file = `${day(n)}.json`;
+      if (files.includes(file)) continue;
+      const seeded = {};
+      for (const [id, a] of Object.entries(averages)) seeded[id] = [cents(a[key][0]), cents(a[key][1])];
+      await writeFile(`${dir}/${file}`, JSON.stringify(seeded));
+    }
+    files = (await readdir(dir)).filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort();
+  }
+  // Daily points for the last 120 days, one per week before that.
+  const cutoff = new Date(Date.now() - 120 * 864e5).toISOString().slice(0, 10);
+  const weeks = new Map();
+  const chosen = [];
+  for (const f of files) {
+    const date = f.slice(0, 10);
+    if (date >= cutoff) chosen.push(date);
+    else {
+      const d = new Date(date + 'T00:00:00Z');
+      const week = `${d.getUTCFullYear()}-${Math.floor((d - Date.UTC(d.getUTCFullYear(), 0, 1)) / 6048e5)}`;
+      weeks.set(week, date);
+    }
+  }
+  const dates = [...new Set([...weeks.values(), ...chosen])].sort();
+  const series = {};
+  for (const [i, date] of dates.entries()) {
+    const day = JSON.parse(await readFile(`${dir}/${date}.json`, 'utf8'));
+    for (const [id, [t, tf]] of Object.entries(day)) {
+      const entry = series[id] ||= [new Array(dates.length).fill(null), new Array(dates.length).fill(null)];
+      entry[0][i] = t; entry[1][i] = tf;
+    }
+  }
+  // Split by set so the browser only loads what it needs.
+  const setOf = new Map(catalog.cards.map(card => [card.cmid, card.code.split('-')[0].toUpperCase()]));
+  const bySet = {};
+  for (const [id, entry] of Object.entries(series)) {
+    const set = setOf.get(id);
+    if (set) (bySet[set] ||= {})[id] = entry;
+  }
+  return {index: {dates, sets: Object.keys(bySet).sort(), unit: 'EUR cents'}, bySet};
+}
+
 /* ---------- site ---------- */
 const started = Date.now();
 const catalog = await loadCatalog();
@@ -200,6 +273,13 @@ await mkdir(OUT + '/data', {recursive: true});
 await writeFile(OUT + '/data/catalog.json', JSON.stringify(catalog));
 await writeFile(OUT + '/data/prices.json', JSON.stringify(prices));
 await writeFile(OUT + '/data/decks.json', JSON.stringify(decks));
+const history = await buildHistory(catalog, prices).catch(error => { log('history failed:', error.message); return null; });
+if (history) {
+  await mkdir(OUT + '/data/history', {recursive: true});
+  await writeFile(OUT + '/data/history/index.json', JSON.stringify(history.index));
+  for (const [set, data] of Object.entries(history.bySet)) await writeFile(`${OUT}/data/history/${set}.json`, JSON.stringify(data));
+  log(`price history: ${history.index.dates.length} days, ${history.index.sets.length} sets`);
+}
 await writeFile(OUT + '/data/index.json', JSON.stringify(index.meta));
 await writeFile(OUT + '/data/index.bin', index.bin);
 await writeFile(OUT + '/.nojekyll', '');

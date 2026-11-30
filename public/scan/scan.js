@@ -1,4 +1,4 @@
-import {CARD_ASPECT, ScanTracker, foilSignal, matchGuide, presence} from './core.js';
+import {CARD_ASPECT, ScanTracker, describe, foilSignal, matchGuide, presence} from './core.js';
 import {loadIndex} from './index-builder.js';
 import {collectorStrip, loadOcr, nameStrip, readText} from './ocr.js';
 import {matchCollector, matchName, pickByText, textCanDecide} from './ocr-match.js';
@@ -6,7 +6,8 @@ import * as store from '../store.js';
 import {mountProfiles, profileName} from '../profiles.js';
 import {mountNav} from '../nav.js';
 mountNav('scanner');
-import {detectCards, loadOpenCV, recognise} from './multi.js';
+import {detectCards, detectInGuide, loadOpenCV, recognise} from './multi.js';
+import {loadAi} from './ai.js';
 
 const $ = id => document.getElementById(id);
 
@@ -37,6 +38,9 @@ const TEXT = {
     multiMissing: 'Ha egy lapot nem jelöltem be a képen, azt nem találtam – azt szkenneld egyesével.',
     noMatches: 'Nincs találat',
     searchShort: 'Kézi hozzáadás', helpShort: 'Tippek',
+    engine: 'Felismerő motor', engineClassic: 'Klasszikus (gyors)', engineAi: 'AI modell (kísérleti, ~25 MB)',
+    edges: 'Lapszél-keresés és kiegyenesítés', edgesHelp: 'Megkeresi a lap szélét és kiegyenesíti a ferde lapot, mielőtt felismeri.',
+    aiLoading: 'AI modell betöltése (csak először, ~25 MB)…', aiReady: 'AI modell kész.', aiFailed: 'Az AI modell nem töltött be – a klasszikus motor fut.',
     tooDark: 'Túl sötét – több fény kell', noCard: 'Nincs lap a keretben', byName: 'név alapján', pause: 'Szünet', resume: 'Folytatás', pausedText: 'Szünet – koppints a folytatáshoz',
     ocrLoading: 'Szövegfelismerő betöltése (csak először)…', ocrReading: 'Kód olvasása…', byCode: 'kód alapján',
     scanningFor: 'Ide szkennelsz:', profileNow: 'Most ide szkennelsz: {name}',
@@ -77,6 +81,9 @@ const TEXT = {
     multiMissing: 'Any card not outlined in the photo was not found – scan it on its own.',
     noMatches: 'No matches',
     searchShort: 'Add manually', helpShort: 'Tips',
+    engine: 'Recognition engine', engineClassic: 'Classic (fast)', engineAi: 'AI model (experimental, ~25 MB)',
+    edges: 'Find card edges and straighten', edgesHelp: 'Finds the card outline and straightens a tilted card before recognising it.',
+    aiLoading: 'Loading the AI model (first time only, ~25 MB)…', aiReady: 'AI model ready.', aiFailed: 'The AI model did not load – the classic engine is running.',
     tooDark: 'Too dark – more light please', noCard: 'No card in the frame', byName: 'by name', pause: 'Pause', resume: 'Resume', pausedText: 'Paused – tap to resume',
     ocrLoading: 'Loading text recognition (first time only)…', ocrReading: 'Reading the code…', byCode: 'by code',
     scanningFor: 'Scanning into:', profileNow: 'Now scanning into: {name}',
@@ -108,7 +115,7 @@ function applyText() {
 }
 
 /* ---------- settings ---------- */
-const settings = {threshold: 0.55, margin: 0.05, foil: 0.5, delay: 3, sound: true, debug: false, finishMode: 'auto', version: 2};
+const settings = {threshold: 0.55, margin: 0.05, foil: 0.5, delay: 3, sound: true, debug: false, finishMode: 'auto', version: 2, engine: 'classic', edges: true};
 try {
   const saved = JSON.parse(localStorage.getItem('kopi-scan-settings') || '{}');
   // v1 defaulted to a 1.5 s confirmation; the new default is 3 s.
@@ -315,6 +322,8 @@ async function startCamera() {
   $('torch').hidden = !caps.torch;
   $('start').hidden = true;
   running = true;
+  startEdgeEngine();
+  startAiEngine();
   // Fetch the text recogniser in the background so the first unclear card does not wait.
   setTimeout(() => loadOcr().catch(() => {}), 4000);
   loop();
@@ -385,6 +394,77 @@ function loop() {
   } finally { busy = false; next(); }
 }
 
+// Engine 1: edge detection + perspective correction (OpenCV, loaded in the background).
+// When the card's outline is clear, the straightened card is matched directly; the
+// guide-based search remains the fallback and the tie-breaker.
+let edgeCv = null, edgeLoading = false;
+function startEdgeEngine() {
+  if (!settings.edges || edgeCv || edgeLoading) return;
+  edgeLoading = true;
+  loadOpenCV().then(({cv}) => { edgeCv = cv; }).catch(() => {}).finally(() => { edgeLoading = false; });
+}
+function edgeDecision(frame) {
+  if (!settings.edges || !edgeCv) return null;
+  const card = detectInGuide(edgeCv, frame.img, frame.guide);
+  if (!card) return null;
+  const [{decision}] = recognise(matcher, [card]);
+  if (decision) decision.method = 'edge';
+  return decision;
+}
+// Engine 2 (experimental): the AI model. It needs ~0.2–0.5 s per picture, so frames are
+// analysed one at a time and the result goes through the same tracker as the classic engine.
+let ai = null, aiBusy = false, aiStatus = '';
+const aiCanvas = document.createElement('canvas');
+aiCanvas.width = 160; aiCanvas.height = 224;
+const aiContext = aiCanvas.getContext('2d', {willReadFrequently: true});
+function startAiEngine() {
+  if (settings.engine !== 'ai' || ai || aiStatus === 'loading') return;
+  aiStatus = 'loading'; renderEngineStatus();
+  loadAi().then(loaded => { ai = loaded; aiStatus = 'ready'; tracker = engineTracker(); })
+    .catch(() => { aiStatus = 'failed'; }).finally(renderEngineStatus);
+}
+function engineTracker() {
+  const aiOn = settings.engine === 'ai' && ai;
+  return new ScanTracker(aiOn ? {threshold: ai.index.threshold, margin: ai.index.margin, confirmFrames: 1}
+    : {threshold: settings.threshold, margin: settings.margin});
+}
+function renderEngineStatus() {
+  const box = $('engine-status');
+  if (!box) return;
+  box.textContent = settings.engine !== 'ai' ? '' : t({loading: 'aiLoading', ready: 'aiReady', failed: 'aiFailed'}[aiStatus] || 'aiLoading');
+}
+async function aiFrame(frame) {
+  if (aiBusy) return;
+  aiBusy = true;
+  try {
+    // The straightened card when its outline is visible, otherwise the guide area of the video.
+    const edge = settings.edges && edgeCv ? detectInGuide(edgeCv, frame.img, frame.guide) : null;
+    let picture = edge?.image;
+    if (!picture) {
+      const g = frame.videoGuide;
+      aiContext.drawImage($('video'), g.x, g.y, g.w, g.h, 0, 0, aiCanvas.width, aiCanvas.height);
+      picture = aiContext.getImageData(0, 0, aiCanvas.width, aiCanvas.height);
+    }
+    const vector = await ai.run(picture);
+    if (!running || paused || settings.engine !== 'ai') return;
+    const query = describe(frame.img, frame.guide.x, frame.guide.y, frame.guide.w, frame.guide.h, 0);
+    const ranked = ai.index.rank(vector, 10).map(entry => ({...entry, query, row: matcher.rowsFor([entry.code])[0] ?? 0}));
+    const decision = matcher.decide(ranked);
+    if (decision) decision.method = 'ai';
+    handleDecision(frame, decision);
+  } catch (error) {
+    console.warn('AI engine', error);
+  } finally { aiBusy = false; }
+}
+
+function bestDecision(frame) {
+  const edge = edgeDecision(frame);
+  if (edge && edge.score >= settings.threshold && edge.margin >= settings.margin) return edge;
+  const guided = matchGuide(matcher, frame.img, frame.guide);
+  if (edge && (!guided || edge.score > guided.score)) return edge;
+  return guided;
+}
+
 function setHint(text) { if ($('hint').textContent !== text) $('hint').textContent = text; }
 
 let stuckSince = 0, lastTextTry = 0;
@@ -400,7 +480,11 @@ function processFrame() {
     setHint(t(here.mean < 28 ? 'tooDark' : 'noCard') + (settings.debug ? ` · ${here.mean.toFixed(0)}/${here.std.toFixed(0)}/${here.edges.toFixed(1)}` : ''));
     return;
   }
-  const decision = matchGuide(matcher, frame.img, frame.guide);
+  if (settings.engine === 'ai' && ai) { aiFrame(frame); return; }
+  handleDecision(frame, bestDecision(frame));
+}
+
+function handleDecision(frame, decision) {
   const result = tracker.push(decision);
   $('guide').dataset.state = result.state;
   const debug = settings.debug && decision ? ` · ${decision.code} ${decision.score.toFixed(2)}/${decision.margin.toFixed(2)}` : '';
@@ -493,7 +577,8 @@ function showConfirm(item, card, method = null) {
   $('confirm-image').alt = card.name;
   $('confirm-name').textContent = card.name;
   $('confirm-meta').textContent = (`${item.code} · ${card.rarity || ''} · ${t(item.finish)}`.replace(' ·  ·', ' ·'))
-    + (method === 'text' ? ' · ' + t('byCode') : method === 'name' ? ' · ' + t('byName') : '');
+    + (method === 'text' ? ' · ' + t('byCode') : method === 'name' ? ' · ' + t('byName') : '')
+    + (card.banned ? ' · ⛔ BANNED' : '');
   el.hidden = false;
   const bar = $('confirm-bar');
   bar.animate?.([{transform: 'scaleX(1)'}, {transform: 'scaleX(0)'}], {duration: settings.delay * 1000, easing: 'linear', fill: 'forwards'});
@@ -576,7 +661,7 @@ function setMode(next) {
   $('multi-actions').hidden = mode !== 'multi';
   if (mode === 'single') { closeMulti(); setHint(t('holdCard')); }
   else { setHint(''); loadOpenCV().catch(() => setHint(t('cvFailed'))); }
-  tracker = new ScanTracker({threshold: settings.threshold, margin: settings.margin});
+  tracker = engineTracker();
 }
 $('mode-single').onclick = () => setMode('single');
 $('mode-multi').onclick = () => setMode('multi');
@@ -769,7 +854,7 @@ function bindRange(id, out, key) {
   $(id).oninput = () => {
     settings[key] = Number($(id).value);
     $(out).textContent = settings[key].toFixed(2);
-    tracker.threshold = settings.threshold;
+    if (settings.engine !== 'ai') tracker.threshold = settings.threshold;
     if (key === 'foil') { settings.foilManual = true; tuneFoil(); }
     saveSettings();
   };
@@ -790,6 +875,15 @@ bindRange('set-delay', 'out-delay', 'delay');
 $('foil-auto').checked = !settings.foilManual;
 $('foil-auto').onchange = () => { settings.foilManual = !$('foil-auto').checked; saveSettings(); tuneFoil(); };
 tuneFoil();
+$('set-engine').value = settings.engine;
+$('set-engine').onchange = () => {
+  settings.engine = $('set-engine').value; saveSettings();
+  tracker = engineTracker(); renderEngineStatus();
+  if (running) startAiEngine();
+};
+$('set-edges').checked = settings.edges;
+$('set-edges').onchange = () => { settings.edges = $('set-edges').checked; saveSettings(); if (running) startEdgeEngine(); };
+renderEngineStatus();
 $('set-sound').checked = settings.sound;
 $('set-sound').onchange = () => { settings.sound = $('set-sound').checked; saveSettings(); };
 $('set-debug').checked = settings.debug;

@@ -1,6 +1,7 @@
 import {messages} from './i18n.js';
 import * as store from './store.js';
 import {renderSets} from './sets.js';
+import {cardHistory, collectionHistory, lineChart, sliceRange} from './charts.js';
 import {mountProfiles} from './profiles.js';
 import {mountNav} from './nav.js';
 
@@ -259,14 +260,16 @@ function render() {
   $('date').textContent = data.priceDate
     ? t('priceGuideDate', {date: formats[language].date.format(new Date(data.priceDate))})
     : t('priceGuideMissing');
-  for (const name of ['list', 'gallery', 'sets']) {
+  for (const name of ['list', 'gallery', 'sets', 'prices']) {
     const active = name === view;
     $(name).classList.toggle('active', active);
     $(name).setAttribute('aria-pressed', String(active));
   }
-  $('lapok').classList.toggle('sets-mode', view === 'sets');
+  $('lapok').classList.toggle('sets-mode', view === 'sets' || view === 'prices');
   updateFilterCount();
-  if (view === 'sets') {
+  if (view === 'prices') {
+    renderPricesView();
+  } else if (view === 'sets') {
     renderSets($('content'), {
       catalog: data.catalog, cards, prices: priceSnapshot?.prices, wishlist: store.wishlist(), seriesNames,
       money: value => panelCurrency === 'HUF' && exchangeRate ? formatHuf(value) : eur(value), t, openSets,
@@ -290,7 +293,7 @@ function listCard(card) {
   return `<li class="card-row" data-domain="${esc(card.domain[0]?.toLowerCase() || 'neutral')}">
     <button class="row-card" type="button" data-id="${esc(card.id)}">
       <span class="row-art${isBattlefield(card) ? ' battlefield-art' : ''}">
-        <img loading="lazy" src="${esc(card.image)}" alt="">
+        <img loading="lazy" src="${esc(card.image)}" alt="">${bannedBadge(card)}
       </span>
       <span class="row-identity">
         <strong>${title}</strong>
@@ -408,13 +411,81 @@ function when(value, short = false) {
   });
 }
 
+/* ---------- price history ---------- */
+const money = value => panelCurrency === 'HUF' && exchangeRate ? formatHuf(value) : eur(value);
+const RANGES = [['7', 7], ['30', 30], ['90', 90], ['365', 365], ['all', 0]];
+let priceRange = '30', cardRange = '90';
+const rangeButtons = (current, attr) => `<div class="range-buttons" role="group">${RANGES.map(([key]) =>
+  `<button type="button" data-${attr}="${key}" aria-pressed="${key === current}">${esc(t('range_' + key))}</button>`).join('')}</div>`;
+const locale = () => language === 'hu' ? 'hu-HU' : 'en-GB';
+
+async function renderPricesView() {
+  const box = $('content');
+  box.innerHTML = `<div class="prices-view"><section class="price-card"><h3>${esc(t('collectionValue'))}</h3>${rangeButtons(priceRange, 'range')}
+    <div id="value-chart" class="chart-box"><p class="chart-empty">${esc(t('loading'))}</p></div></section>
+    <div class="movers"><section class="price-card"><h3>▲ ${esc(t('winners7'))}</h3><ol id="winners"></ol></section>
+    <section class="price-card"><h3>▼ ${esc(t('losers7'))}</h3><ol id="losers"></ol></section></div>
+    <p class="chart-note">${esc(t('historyNote'))}</p></div>`;
+  const owned = cards.filter(card => card.normal + card.foil > 0);
+  const history = await collectionHistory(owned);
+  if (view !== 'prices') return;
+  if (history && history.dates.length >= 2) {
+    const from = sliceRange(history.dates, Number(RANGES.find(([k]) => k === priceRange)[1]));
+    $('value-chart').innerHTML = lineChart({dates: history.dates.slice(from), series: [{values: history.total.slice(from), color: '#9ce9ff'}],
+      format: money, locale: locale()}) + `<p class="chart-now">${esc(t('nowValue'))}: <b>${money(history.total.at(-1))}</b>
+      ${history.total[from] ? ` · ${changeText(history.total.at(-1) - history.total[from], history.total[from])}` : ''}</p>`;
+  } else {
+    $('value-chart').innerHTML = `<p class="chart-empty">${esc(t('noHistory'))}</p>`;
+  }
+  // 7-day movers: from the history when it covers a week, otherwise Cardmarket's 7-day change.
+  let moves;
+  if (history && history.dates.length >= 2) {
+    const i7 = sliceRange(history.dates, 7);
+    moves = history.perCard.map(({card, values}) => ({card, delta: values.at(-1) - values[i7]}));
+  } else {
+    moves = owned.map(card => ({card, delta: (card.normal || 0) * (card.d7?.[0] || 0) + (card.foil || 0) * (card.d7?.[1] || 0)}));
+  }
+  const row = ({card, delta}) => `<li><button type="button" data-id="${esc(card.id)}" class="mover"><img src="${esc(card.image)}" alt="" loading="lazy">
+    <span>${esc(card.name)}<small>${esc(card.code)} · ${card.normal + card.foil}×</small></span>
+    <b class="${delta >= 0 ? 'up' : 'down'}">${delta >= 0 ? '+' : '−'}${money(Math.abs(delta))}</b></button></li>`;
+  const up = moves.filter(m => m.delta > 0.004).sort((a, b) => b.delta - a.delta).slice(0, 6);
+  const down = moves.filter(m => m.delta < -0.004).sort((a, b) => a.delta - b.delta).slice(0, 6);
+  $('winners').innerHTML = up.map(row).join('') || `<li class="chart-empty">${esc(t('noMovers'))}</li>`;
+  $('losers').innerHTML = down.map(row).join('') || `<li class="chart-empty">${esc(t('noMovers'))}</li>`;
+}
+const changeText = (delta, base) => `<span class="${delta >= 0 ? 'up' : 'down'}">${delta >= 0 ? '+' : '−'}${money(Math.abs(delta))} (${(delta / base * 100).toFixed(1)}%)</span>`;
+
+async function renderCardChart(card) {
+  const box = $('detail').querySelector('.card-chart');
+  if (!box) return;
+  const history = await cardHistory(card);
+  if (!box.isConnected) return;
+  if (!history || history.dates.length < 2) { box.innerHTML = `<p class="chart-empty">${esc(t('noHistory'))}</p>`; return; }
+  const draw = () => {
+    const from = sliceRange(history.dates, Number(RANGES.find(([k]) => k === cardRange)[1]));
+    const series = [];
+    if (history.normal) series.push({values: history.normal.slice(from), color: '#9ce9ff'});
+    if (history.foil) series.push({values: history.foil.slice(from), color: '#caa4ff'});
+    box.innerHTML = `<h3>${esc(t('priceHistory'))} <small><span class="key normal">${esc(t('normal'))}</span> <span class="key foil">${esc(t('foil'))}</span></small></h3>`
+      + rangeButtons(cardRange, 'card-range') + lineChart({dates: history.dates.slice(from), series, format: money, locale: locale(), height: 120});
+  };
+  box.onclick = event => {
+    const b = event.target.closest('[data-card-range]');
+    if (b) { cardRange = b.dataset.cardRange; draw(); }
+  };
+  draw();
+}
+
+// Red corner label for cards banned from constructed tournaments.
+const bannedBadge = card => card.banned ? `<span class="banned-badge" title="${esc(t('bannedNote'))}">BANNED</span>` : '';
+
 function galleryCard(card) {
   const domain = card.domain[0]?.toLowerCase();
   const color = coloredDomains.has(domain) ? domain : 'neutral';
   const rune = color === 'neutral' ? '' :
     `<img class="tile-rune" src="icons/rune-${color}-filled.svg" alt="${esc(card.domain[0])}">`;
   return `<div class="tile" role="button" tabindex="0" data-domain="${color}" data-id="${esc(card.id)}">
-    <span class="tile-art${isBattlefield(card) ? ' battlefield-art' : ''}"><img loading="lazy" src="${esc(card.image)}" alt=""></span>
+    <span class="tile-art${isBattlefield(card) ? ' battlefield-art' : ''}"><img loading="lazy" src="${esc(card.image)}" alt="">${bannedBadge(card)}</span>
     <span class="info">
       <span class="tile-title">${rune}<strong>${esc(card.name)}</strong></span>
       <small>${esc(card.code)} · ${esc(card.rarity)}</small>
@@ -443,16 +514,19 @@ function showCardDetail(card) {
   $('detail').innerHTML = `
     <div class="detail" data-domain="${esc(card.domain[0]?.toLowerCase() || 'neutral')}">
       <button class="detail-cover${isBattlefield(card) ? ' battlefield-art' : ''}" type="button" aria-label="${esc(t('enlargeImage', {name: card.name}))}">
-        <img src="${esc(card.image)}" alt="${title}">
+        <img src="${esc(card.image)}" alt="${title}">${bannedBadge(card)}
       </button>
       <div>
         <div class="eyebrow">${esc(card.code)} · ${esc(card.rarity)}</div>
         <h2 id="card-title">${title}</h2>
         <p>${esc(cardClassification(card))}</p>
-        ${card.text ? '<p class="card-rules">' + cardText(card.text) + '</p>' : ''}
+        ${card.banned ? `<p class="banned-note">${esc(t('bannedNote'))}</p>` : ''}
+        ${card.errata ? `<div class="errata"><b>${esc(t('errataTitle'))}</b><p class="card-rules">${cardText(card.errata).replace(/\n/g, '<br>')}</p></div>` : ''}
+        ${card.text ? (card.errata ? `<details class="printed"><summary>${esc(t('printedText'))}</summary><p class="card-rules">${cardText(card.text)}</p></details>` : '<p class="card-rules">' + cardText(card.text) + '</p>') : ''}
         ${card.updatedAt || card.addedAt ? `<p class="scan-times">${card.addedAt ? `${t('addedAt')}: <b>${esc(when(card.addedAt))}</b>` : ''}${card.addedAt && card.updatedAt ? '<br>' : ''}${card.updatedAt ? `${t('updatedAt')}: <b>${esc(when(card.updatedAt))}</b>` : ''}</p>` : ''}
         <button class="button zoom-trigger" type="button">${expandIcon} ${t('fullScreen')}</button>
         ${canEdit ? copyEditor(card) : ''}
+        <div class="card-chart"><p class="chart-empty">${esc(t('loading'))}</p></div>
         <p>${availableFinishes(card).map(({key}) =>
           `${card[key]} ${t(key).toLowerCase()} × ${dualPrice(card[key + 'Price'])}`).join('<br>')}</p>
         <h3>${dualPrice(val(card))} · ${t('totalValue')}</h3>
@@ -464,6 +538,7 @@ function showCardDetail(card) {
     button.addEventListener('click', () => showCardImage(card));
   }
   bindCopyEditor(card);
+  renderCardChart(card);
   if (!$('modal').open) $('modal').showModal();
 }
 
@@ -540,6 +615,8 @@ $('content').addEventListener('keydown', event => {
 });
 
 $('content').addEventListener('click', async event => {
+  const range = event.target.closest('[data-range]');
+  if (range) { priceRange = range.dataset.range; renderPricesView(); return; }
   const wish = event.target.closest('[data-wish]');
   if (wish) { store.toggleWish(wish.dataset.wish); render(); return; }
   const missing = event.target.closest('[data-code]');
@@ -564,6 +641,7 @@ for (const id of ['series', 'rarity', 'sort']) {
 $('list').onclick = () => { switchView('list'); bottomNav.setCurrent('collection'); };
 $('gallery').onclick = () => { switchView('gallery'); bottomNav.setCurrent('collection'); };
 $('sets').onclick = () => { switchView('sets'); bottomNav.setCurrent('sets'); };
+$('prices').onclick = () => { switchView('prices'); bottomNav.setCurrent('collection'); };
 
 function activeFilterCount() {
   return ['domain', 'type'].filter(key => filters[key]).length + (filters.finish !== 'all' ? 1 : 0)
@@ -680,7 +758,9 @@ $('collection-file').onchange = async event => {
   showActionStatus(() => t('readingImport'));
   try {
     if (file.size > 2000000) throw Object.assign(new Error(), {code: 'fileTooLarge'});
-    const result = await store.importRiftbuddy(await file.text());
+    const text = await file.text();
+    const isCsv = /\.csv$/i.test(file.name) || !/^\s*[{\[]/.test(text.replace(/^\uFEFF/, ''));
+    const result = isCsv ? await store.importCsv(text) : await store.importRiftbuddy(text);
     cards = (await store.loadCollection()).cards;
     refreshFilterOptions();
     if (priceSnapshot) applyPrices(priceSnapshot);
@@ -782,6 +862,7 @@ async function loadCollection() {
     $('list').disabled = false;
     $('gallery').disabled = false;
     $('sets').disabled = false;
+    $('prices').disabled = false;
     $('refresh').disabled = false;
     canEdit = true; // the collection is stored on this device
     $('collection-import').hidden = !canEdit;

@@ -35,7 +35,7 @@ function missingTile(card, {prices, wished, money, t}) {
   const on = wished.has(card.code);
   return `<li class="miss-tile">
     <button type="button" class="miss-open" data-code="${esc(card.code)}" aria-label="${esc(card.name)}">
-      <img loading="lazy" src="${esc(card.image)}" alt="">
+      <img loading="lazy" src="${esc(card.image)}" alt="">${card.banned ? '<span class="banned-badge">BANNED</span>' : ''}
     </button>
     <button type="button" class="wish${on ? ' on' : ''}" data-wish="${esc(card.code)}" aria-pressed="${on}"
       aria-label="${esc(on ? t('wishRemove') : t('wishAdd'))}">${on ? '★' : '☆'}</button>

@@ -23,6 +23,7 @@ const TEXT = {
     unknownLines: '{count} sort nem ismertem fel: {lines}', noMatches: 'Nincs találat',
     legend: 'Legenda', battlefield: 'Csatatér', rune: 'Rúna', unit: 'Egység', spell: 'Varázslat', gear: 'Felszerelés', other: 'Egyéb',
     unnamed: 'Névtelen deck', player: 'játékos',
+    curve: 'Energiaköltség-görbe', avgCost: 'Átlagos költség', avgMight: 'Átlagos Might (egységek)', bannedInDeck: '{count} BANNED lap van a deckben – versenyen nem játszható így.',
   },
   en: {
     back: '← Collection', tabEvents: 'Tournament decks', tabMine: 'My decks', searchDecks: 'Legend, player or event…',
@@ -39,6 +40,7 @@ const TEXT = {
     unknownLines: '{count} lines not recognised: {lines}', noMatches: 'No matches',
     legend: 'Legend', battlefield: 'Battlefield', rune: 'Rune', unit: 'Unit', spell: 'Spell', gear: 'Gear', other: 'Other',
     unnamed: 'Unnamed deck', player: 'player',
+    curve: 'Energy cost curve', avgCost: 'Average cost', avgMight: 'Average Might (units)', bannedInDeck: '{count} BANNED cards in this deck – not tournament legal as is.',
   },
 };
 let lang = navigator.language?.toLowerCase().startsWith('hu') ? 'hu' : 'en';
@@ -109,17 +111,45 @@ function deckCardsHtml(result, {editable = false} = {}) {
     groups.get(key).sort((a, b) => (b.missing - a.missing) || String(a.card?.name).localeCompare(String(b.card?.name))).map(line => `
       <div class="deck-card${line.missing ? ' missing' : ''}">
         <img loading="lazy" src="${esc(line.card?.image || '')}" alt="">
-        <span class="n">${esc(line.card?.name || line.code)}</span>
+        <span class="n">${line.card?.banned ? '<b class="banned-tag">BANNED</b> ' : ''}${esc(line.card?.name || line.code)}</span>
         <span class="have">${line.have}/${line.count}</span>
         ${editable ? `<span class="steps"><button type="button" data-step="-1" data-card="${esc(line.code)}" aria-label="−">−</button><button type="button" data-step="1" data-card="${esc(line.code)}" aria-label="+">+</button></span>`
           : `<span class="cost">${line.missing ? (line.price == null ? '—' : money(line.price * line.missing)) : ''}</span>`}
       </div>`).join('')).join('');
 }
 
+// Cost curve, card types and domains of the main deck (legend/battlefields/runes left out of the curve).
+function statsHtml(result) {
+  const curve = new Array(8).fill(0);
+  const types = new Map(), domains = new Map();
+  let costSum = 0, costCount = 0, units = 0, mightSum = 0;
+  for (const line of result.lines) {
+    const card = line.card;
+    const group = typeGroup(card);
+    types.set(group, (types.get(group) || 0) + line.count);
+    for (const domain of card?.domain || []) domains.set(domain, (domains.get(domain) || 0) + line.count);
+    if (['unit', 'spell', 'gear', 'other'].includes(group) && card?.cost != null) {
+      curve[Math.min(7, card.cost)] += line.count;
+      costSum += card.cost * line.count; costCount += line.count;
+    }
+    if (group === 'unit' && card?.might != null) { units += line.count; mightSum += card.might * line.count; }
+  }
+  const max = Math.max(1, ...curve);
+  const bars = curve.map((n, i) => `<div class="curve-col"><span class="curve-n">${n || ''}</span><span class="curve-bar" style="--h:${Math.round(n / max * 100)}%"></span><span class="curve-x">${i === 7 ? '7+' : i}</span></div>`).join('');
+  const chips = map => [...map.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => `<span class="chip">${esc(TEXT[lang][k] || k)} <b>${n}</b></span>`).join('');
+  return `<div class="deck-stats">
+    <div class="stat-row">${chips(types)}</div>
+    <div class="stat-row">${chips(domains)}</div>
+    <div class="curve" role="img" aria-label="${esc(t('curve'))}">${bars}</div>
+    <div class="stat-row small">${esc(t('avgCost'))}: <b>${costCount ? (costSum / costCount).toFixed(1) : '—'}</b>${units ? ` · ${esc(t('avgMight'))}: <b>${(mightSum / units).toFixed(1)}</b>` : ''}</div>
+  </div>`;
+}
+
 function deckHtml(deck, result, {kind, id}) {
   const legend = byCode.get(String(deck.legend || '').toUpperCase())
     || result.lines.map(l => l.card).find(card => typeGroup(card) === 'legend');
   const done = result.missing === 0 && result.need > 0;
+  const banned = result.lines.filter(line => line.card?.banned).reduce((sum, line) => sum + line.count, 0);
   const title = kind === 'event' ? (legend?.name || t('unnamed')) : (deck.name || t('unnamed'));
   const event = kind === 'event' ? tournament.events.find(e => e.slug === deck.event) : null;
   const sub = kind === 'event'
@@ -135,6 +165,7 @@ function deckHtml(deck, result, {kind, id}) {
     <div class="deck-bar${done ? ' done' : ''}" style="--p:${result.percent}%"><span></span></div>
     <div class="deck-meta">${esc(t('have', {have: result.have, need: result.need}))} · ${done ? esc(t('complete'))
       : esc(t('missing', {count: result.missing})) + ' · ' + esc(t('cost', {price: result.cost ? money(result.cost) : '—'})) + (result.unpriced && result.cost ? ' +' : '')}</div>
+    ${banned ? `<div class="deck-warn">⚠ ${esc(t('bannedInDeck', {count: banned}))}</div>` : ''}
     <div class="deck-actions">
       <button type="button" data-action="toggle">${esc(isOpen ? t('hide') : t('details'))}</button>
       ${deck.code ? `<a href="https://riftatlas.com/decks/view?code=${encodeURIComponent(deck.code)}" target="_blank" rel="noopener">${esc(t('openAtlas'))}</a>` : ''}
@@ -143,7 +174,7 @@ function deckHtml(deck, result, {kind, id}) {
            <button type="button" data-action="copy">${esc(t('copyList'))}</button>
            <button type="button" class="danger" data-action="remove">${esc(t('remove'))}</button>`}
     </div>
-    ${isOpen ? `<div class="deck-cards">${deckCardsHtml(result, {editable: kind === 'mine'})}</div>` : ''}
+    ${isOpen ? statsHtml(result) + `<div class="deck-cards">${deckCardsHtml(result, {editable: kind === 'mine'})}</div>` : ''}
   </li>`;
 }
 

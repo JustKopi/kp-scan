@@ -37,3 +37,13 @@ main { padding-bottom: 30px; }
 .new-deck input, .new-deck textarea { width: 100%; padding: 10px 12px; border: 0; border-radius: 12px; color: inherit; font: inherit; background: #0b1130; resize: vertical; }
 .error { color: var(--bad); }
 .error:empty { display: none; }
+.banned-tag { padding: 1px 5px; border-radius: 5px; color: #fff; background: #d81e2c; font-size: 10px; letter-spacing: .06em; }
+.deck-warn { color: #ffb3b9; font-size: 13px; margin-top: 4px; }
+
+.deck-stats { display: grid; gap: 8px; margin-top: 10px; padding: 10px; border-radius: 14px; background: #ffffff08; }
+.stat-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.stat-row .chip { min-height: 0; padding: 3px 9px; font-weight: 600; }
+.curve { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; align-items: end; height: 96px; }
+.curve-col { display: grid; grid-template-rows: auto 1fr auto; height: 100%; text-align: center; font-size: 11px; color: var(--muted); }
+.curve-bar { align-self: end; height: var(--h); min-height: 2px; border-radius: 4px 4px 0 0; background: linear-gradient(180deg, var(--cyan), var(--violet)); }
+.curve-n { color: var(--ink); font-weight: 700; }

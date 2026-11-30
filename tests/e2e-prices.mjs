@@ -1,0 +1,23 @@
+// Prices view (collection value chart + movers) and the card price chart.
+import {createRequire} from 'node:module';
+const require = createRequire('/opt/npm-tools/node_modules/');
+const {chromium} = require('playwright');
+const b = await chromium.launch({executablePath: '/usr/bin/google-chrome'});
+const p = await b.newPage({viewport: {width: 390, height: 844}, deviceScaleFactor: 2, isMobile: true});
+const errs = []; p.on('pageerror', e => errs.push(e.message));
+await p.route(/dotgg/, r => r.abort());
+await p.goto('http://localhost:8080/kp-scan/');
+await p.waitForSelector('#content .tile');
+await p.evaluate(async () => { const s = await import('./store.js'); await s.applyOps([{code: 'SYN-001', finish: 'normal', delta: 3}, {code: 'SYN-002', finish: 'foil', delta: 2}, {code: 'SYN-003', finish: 'normal', delta: 1}]); });
+await p.reload(); await p.waitForSelector('#content .tile');
+await p.click('#prices');
+await p.waitForSelector('#value-chart svg', {timeout: 15000});
+console.log('now:', await p.textContent('.chart-now'), '| winners', await p.$$eval('#winners li', l => l.length), 'losers', await p.$$eval('#losers li', l => l.length));
+await p.evaluate(() => document.getElementById('lapok').scrollIntoView());
+await p.screenshot({path: '/tmp/p1.png'});
+await p.click('#winners .mover');
+await p.waitForSelector('.card-chart svg', {timeout: 15000});
+await p.evaluate(() => document.querySelector('.card-chart').scrollIntoView());
+await p.screenshot({path: '/tmp/p2.png'});
+console.log('errors', errs);
+await b.close();

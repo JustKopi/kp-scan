@@ -232,3 +232,5 @@ dialog::backdrop { background: #02041099; backdrop-filter: blur(3px); }
   .stage { height: calc(100dvh - 205px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); min-height: 330px; margin-top: 4px; }
   .session { margin-top: 8px; }
 }
+.field { display: grid; gap: 6px; margin-top: 14px; font-weight: 650; }
+.field select { min-height: 44px; padding: 8px 10px; border-radius: 12px; border: 1px solid #ffffff2a; background: #10173a; color: inherit; font: inherit; }

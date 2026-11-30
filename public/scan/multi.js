@@ -149,3 +149,22 @@ export function recognise(matcher, cards) {
     return {...card, decision: matcher.decide(matcher.rank(queries, null, 10))};
   });
 }
+
+// Single mode: find the card outline inside the guide, so a tilted or off-centre card is
+// straightened before matching. Returns the warped card or null when no clear outline shows.
+export function detectInGuide(cv, imageData, guide) {
+  let cards;
+  try { cards = detectCards(cv, imageData); } catch { return null; }
+  const guideArea = guide.w * guide.h;
+  let best = null;
+  for (const card of cards) {
+    const c = card.corners;
+    const center = c.reduce((s, p) => ({x: s.x + p.x / 4, y: s.y + p.y / 4}), {x: 0, y: 0});
+    if (center.x < guide.x || center.x > guide.x + guide.w || center.y < guide.y || center.y > guide.y + guide.h) continue;
+    const area = dist(c[0], c[1]) * dist(c[1], c[2]);
+    // A real card fills most of the guide; small boxes are the art frame or text boxes.
+    if (area < guideArea * 0.38 || area > guideArea * 1.6) continue;
+    if (!best || area > best.area) best = {...card, area};
+  }
+  return best;
+}

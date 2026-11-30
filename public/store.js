@@ -255,3 +255,82 @@ export function savedDecks() {
 export function saveDecks(list) {
   localStorage.setItem(decksKey(activeProfile().id), JSON.stringify(list));
 }
+
+/* ---------- CSV import (this site's export, or other apps' "code/name + quantity" lists) ---------- */
+function parseCsv(text) {
+  const clean = text.replace(/^\uFEFF/, '');
+  const first = clean.split(/\r?\n/, 1)[0] || '';
+  const delimiter = [';', ',', '\t'].sort((a, b) => first.split(b).length - first.split(a).length)[0];
+  const rows = [];
+  let row = [], field = '', quoted = false;
+  for (let i = 0; i < clean.length; i++) {
+    const c = clean[i];
+    if (quoted) {
+      if (c === '"' && clean[i + 1] === '"') { field += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === delimiter) { row.push(field); field = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && clean[i + 1] === '\n') i++;
+      row.push(field); field = '';
+      if (row.some(v => v.trim())) rows.push(row);
+      row = [];
+    } else field += c;
+  }
+  row.push(field);
+  if (row.some(v => v.trim())) rows.push(row);
+  return rows;
+}
+
+export async function importCsv(text) {
+  const rows = parseCsv(text);
+  if (rows.length < 2) throw Object.assign(new Error(), {code: 'wrongImport'});
+  const head = rows[0].map(h => h.trim().toLowerCase());
+  const find = re => head.findIndex(h => re.test(h));
+  const col = {
+    code: find(/^(code|kód|card ?code|collector|number|id)$|kód|code/),
+    name: find(/^(name|card|card name|lap|kártya|név)$|name|név|kártya/),
+    normal: find(/norm[aá]l|non-?foil|regular|nem foil/),
+    foil: find(/^foil|foil (db|count|copies|példány)|foil$/),
+    qty: find(/qty|quantity|count|copies|amount|darab|db|példány/),
+    finish: find(/finish|printing|variant|kivitel/),
+  };
+  if (col.foil === col.normal) col.foil = -1;
+  if (col.code < 0 && col.name < 0) throw Object.assign(new Error(), {code: 'wrongImport'});
+  const catalog = await loadCatalog();
+  const byCode = new Map(catalog.cards.map(card => [codeKey(card.code), card.code]));
+  const byName = new Map();
+  for (const card of catalog.cards) if (!byName.has(card.name.toLowerCase())) byName.set(card.name.toLowerCase(), card.code);
+  const totals = new Map();
+  const unknown = [];
+  const num = v => { const n = parseInt(String(v ?? '').replace(/[^\d-]/g, ''), 10); return Number.isFinite(n) && n > 0 ? n : 0; };
+  for (const r of rows.slice(1)) {
+    const rawCode = col.code >= 0 ? r[col.code]?.trim() : '';
+    const rawName = col.name >= 0 ? r[col.name]?.trim() : '';
+    const code = byCode.get(codeKey(rawCode)) || byCode.get(codeKey(rawCode.replace(/-\d+$/, ''))) || byName.get(rawName.toLowerCase());
+    if (!code) { if (rawCode || rawName) unknown.push(rawCode || rawName); continue; }
+    const entry = totals.get(code) || {normal: 0, foil: 0};
+    if (col.normal >= 0 || col.foil >= 0) {
+      if (col.normal >= 0) entry.normal += num(r[col.normal]);
+      if (col.foil >= 0) entry.foil += num(r[col.foil]);
+    } else {
+      const n = col.qty >= 0 ? num(r[col.qty]) : 1;
+      const isFoil = col.finish >= 0 && /foil|holo/i.test(r[col.finish] || '') && !/non/i.test(r[col.finish] || '');
+      entry[isFoil ? 'foil' : 'normal'] += n;
+    }
+    totals.set(code, entry);
+  }
+  if (!totals.size) throw Object.assign(new Error(), {code: 'missingCards', details: {ids: unknown.slice(0, 8).join(', '), remaining: Math.max(0, unknown.length - 8)}});
+  const store = await ensureStore();
+  const result = {added: 0, changed: 0, removed: 0, skipped: 0, unknown};
+  const now = new Date().toISOString();
+  for (const [code, counts] of totals) {
+    const existing = store.cards[code];
+    if (existing && existing.normal === counts.normal && existing.foil === counts.foil) continue;
+    if (!existing || (existing.normal || 0) + (existing.foil || 0) === 0) result.added++; else result.changed++;
+    store.cards[code] = {...existing, normal: counts.normal, foil: counts.foil, updatedAt: now, addedAt: existing?.addedAt || now};
+  }
+  writeStore(store);
+  return result;
+}

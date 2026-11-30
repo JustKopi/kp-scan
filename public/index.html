@@ -26,7 +26,7 @@
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4"/></svg>
         <span>Import</span>
       </button>
-      <input type="file" id="collection-file" accept=".json,application/json" hidden>
+      <input type="file" id="collection-file" accept=".json,.csv,application/json,text/csv" hidden>
       <a class="button export" id="csv-export" href="gyujtemeny.csv" download aria-label="Download collection as CSV" data-i18n-aria-label="exportLabel">
         <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4"/></svg>
         <span data-i18n="export">Export collection</span><small>CSV</small>
@@ -69,7 +69,7 @@
     <small class="currency-hint" aria-hidden="true">⇄ HUF</small>
   </button>
 </section><section id="lapok" class="collection" aria-labelledby="cards-title">
-<div class="collection-heading"><div><div class="eyebrow"><span class="diamond"></span> <span data-i18n="myCollection">My collection</span></div><button type="button" id="profile-button" class="profile-switch"></button><h2 id="cards-title" data-i18n="cards">Cards</h2></div><div class="view-switch" role="group" aria-label="Card view" data-i18n-aria-label="views"><button class="tab" id="list" aria-controls="content" aria-pressed="false" disabled data-i18n="list">☷ List</button> <button class="tab active" id="gallery" aria-controls="content" aria-pressed="true" disabled data-i18n="gallery">▦ Gallery</button> <button class="tab" id="sets" aria-controls="content" aria-pressed="false" disabled data-i18n="sets">◔ Sets</button></div></div>
+<div class="collection-heading"><div><div class="eyebrow"><span class="diamond"></span> <span data-i18n="myCollection">My collection</span></div><button type="button" id="profile-button" class="profile-switch"></button><h2 id="cards-title" data-i18n="cards">Cards</h2></div><div class="view-switch" role="group" aria-label="Card view" data-i18n-aria-label="views"><button class="tab" id="list" aria-controls="content" aria-pressed="false" disabled data-i18n="list">☷ List</button> <button class="tab active" id="gallery" aria-controls="content" aria-pressed="true" disabled data-i18n="gallery">▦ Gallery</button> <button class="tab" id="sets" aria-controls="content" aria-pressed="false" disabled data-i18n="sets">◔ Sets</button> <button class="tab" id="prices" aria-controls="content" aria-pressed="false" disabled data-i18n="pricesTab">📈 Prices</button></div></div>
 <div class="price-check"><div id="price-check"></div><div id="exchange-rate"></div></div>
 <div class="toolbar">
   <button type="button" class="filter-toggle" id="filter-toggle" aria-expanded="false" aria-controls="filter-panel"><span data-i18n="filters">Filters</span> <span class="filter-count" id="filter-count"></span></button>

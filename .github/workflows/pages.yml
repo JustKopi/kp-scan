@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write # the build saves the daily price snapshot to the "data" branch
   pages: write
   id-token: write
 
@@ -32,12 +32,34 @@ jobs:
           path: .cache/images
           key: card-images-${{ github.run_id }}
           restore-keys: card-images-
+      - name: Load price history (data branch)
+        run: |
+          if git ls-remote --exit-code --heads origin data >/dev/null; then
+            git fetch --depth=1 origin data
+            git worktree add --detach .history FETCH_HEAD
+          else
+            git worktree add --detach .history
+            git -C .history checkout -q --orphan data-new
+            git -C .history rm -rqf . || true
+          fi
       - name: Build site (catalogue, prices, recognition index)
         run: npm run build
         env:
           PREVIOUS_SITE: https://justkopi.github.io/kp-scan/
+          HISTORY_DIR: .history
+      - name: Save price history
+        run: |
+          cd .history
+          git add -A
+          git -c user.name="kp-scan bot" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Price snapshot $(date -u +%F)" || exit 0
+          git push -q origin HEAD:refs/heads/data
       - name: Recognition self-test on the real card images
         run: node scripts/selftest.mjs
+        continue-on-error: true
+      - name: AI engine index + calibration (experimental)
+        run: |
+          npm install --no-save @huggingface/transformers@3.8.1
+          node scripts/ai-index.mjs
         continue-on-error: true
       - uses: actions/upload-pages-artifact@v3
         with:
