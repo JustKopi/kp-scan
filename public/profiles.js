@@ -12,7 +12,8 @@ const TEXT = {
     active: 'active', cards: '{count} cards', close: 'Close', switchTo: 'Profile: {name} – switch'},
 };
 const lang = () => {
-  try { return localStorage.getItem('riftbound-language') === 'en' ? 'en' : 'hu'; } catch { return 'hu'; }
+  try { const stored = localStorage.getItem('riftbound-language'); if (stored === 'hu' || stored === 'en') return stored; } catch {}
+  return navigator.language?.toLowerCase().startsWith('hu') ? 'hu' : 'en';
 };
 const t = (key, vars = {}) => TEXT[lang()][key].replace(/\{(\w+)\}/g, (_, k) => vars[k]);
 export const profileName = profile => profile.name || t('me');

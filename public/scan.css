@@ -189,3 +189,7 @@ dialog::backdrop { background: #02041099; backdrop-filter: blur(3px); }
 @media (max-width: 380px) { .help-good { grid-template-columns: 1fr; } .help-figure { max-width: 200px; justify-self: center; } }
 
 .profile-line { display: flex; align-items: center; gap: 10px; margin-top: 10px; color: var(--muted); font-size: 14px; }
+
+@media (max-width: 640px) {
+  .stage { height: min(60dvh, 640px); }
+}

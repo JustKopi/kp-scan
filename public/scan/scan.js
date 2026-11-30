@@ -2,6 +2,8 @@ import {CARD_ASPECT, ScanTracker, foilSignal, matchGuide} from './core.js';
 import {loadIndex} from './index-builder.js';
 import * as store from '../store.js';
 import {mountProfiles, profileName} from '../profiles.js';
+import {mountNav} from '../nav.js';
+mountNav('scanner');
 import {detectCards, loadOpenCV, recognise} from './multi.js';
 
 const $ = id => document.getElementById(id);

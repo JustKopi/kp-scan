@@ -2,6 +2,7 @@ import {messages} from './i18n.js';
 import * as store from './store.js';
 import {renderSets} from './sets.js';
 import {mountProfiles} from './profiles.js';
+import {mountNav} from './nav.js';
 
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let data,cards,view='gallery';
 const formats = Object.fromEntries([['en', 'en-GB'], ['hu', 'hu-HU']].map(([lang, locale]) => [lang, {
@@ -396,17 +397,29 @@ function galleryCard(card) {
   const color = coloredDomains.has(domain) ? domain : 'neutral';
   const rune = color === 'neutral' ? '' :
     `<img class="tile-rune" src="icons/rune-${color}-filled.svg" alt="${esc(card.domain[0])}">`;
-  return `<button class="tile" data-domain="${color}" data-id="${esc(card.id)}">
+  return `<div class="tile" role="button" tabindex="0" data-domain="${color}" data-id="${esc(card.id)}">
     <span class="tile-art${isBattlefield(card) ? ' battlefield-art' : ''}"><img loading="lazy" src="${esc(card.image)}" alt=""></span>
     <span class="info">
       <span class="tile-title">${rune}<strong>${esc(card.name)}</strong></span>
       <small>${esc(card.code)} · ${esc(card.rarity)}</small>
-      <span class="tile-count">${availableFinishes(card).map(({key, className}) =>
-        `<span class="${className}">${card[key]} ${t(key).toLowerCase()}</span>`).join(' · ')}</span>
+      ${canEdit ? tileSteppers(card) : `<span class="tile-count">${availableFinishes(card).map(({key, className}) =>
+        `<span class="${className}">${card[key]} ${t(key).toLowerCase()}</span>`).join(' · ')}</span>`}
       <span class="tile-prices"><small>${availableFinishes(card).map(({key}) =>
         `${t(key)} ${dualPrice(card[key + 'Price'])}`).join('<br>')}</small><span class="market">${dualPrice(val(card))}</span></span>
     </span>
-  </button>`;
+  </div>`;
+}
+
+// Quick − / + right on the tile, one row per finish.
+function tileSteppers(card) {
+  return `<span class="tile-steps">${availableFinishes(card).map(({key, className}) => `
+    <span class="tile-step ${className}">
+      <button type="button" data-step-code="${esc(card.code)}" data-step-finish="${key}" data-step="-1"
+        aria-label="${esc(t('decrease', {finish: t(key).toLowerCase()}))}" ${card[key] ? '' : 'disabled'}>−</button>
+      <b>${card[key]}</b><i>${esc(t(key).toLowerCase())}</i>
+      <button type="button" data-step-code="${esc(card.code)}" data-step-finish="${key}" data-step="1"
+        aria-label="${esc(t('increase', {finish: t(key).toLowerCase()}))}">+</button>
+    </span>`).join('')}</span>`;
 }
 const expandIcon = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/></svg>';
 
@@ -509,7 +522,25 @@ function catalogCardFor(code) {
     foilPrice: info.hasFoil !== false && trendFoil > 0 ? trendFoil : null};
 }
 
-$('content').addEventListener('click', event => {
+$('content').addEventListener('keydown', event => {
+  if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('.tile[data-id]')) {
+    event.preventDefault();
+    event.target.click();
+  }
+});
+
+$('content').addEventListener('click', async event => {
+  const step = event.target.closest('[data-step-code]');
+  if (step) {
+    step.disabled = true;
+    const code = step.dataset.stepCode;
+    await store.applyOps([{code, finish: step.dataset.stepFinish, delta: Number(step.dataset.step)}]);
+    const card = cards.find(item => item.code === code);
+    // Keep a card on screen at zero copies until the next full reload, so a mis-tap can be undone.
+    if (card) Object.assign(card, await store.counts(code));
+    if (priceSnapshot) applyPrices(priceSnapshot, true); else render();
+    return;
+  }
   const wish = event.target.closest('[data-wish]');
   if (wish) { store.toggleWish(wish.dataset.wish); render(); return; }
   const missing = event.target.closest('[data-code]');
@@ -531,9 +562,9 @@ for (const id of ['series', 'rarity', 'sort']) {
     if (cards) animateView(3);
   });
 }
-$('list').onclick = () => switchView('list');
-$('gallery').onclick = () => switchView('gallery');
-$('sets').onclick = () => switchView('sets');
+$('list').onclick = () => { switchView('list'); bottomNav.setCurrent('collection'); };
+$('gallery').onclick = () => { switchView('gallery'); bottomNav.setCurrent('collection'); };
+$('sets').onclick = () => { switchView('sets'); bottomNav.setCurrent('sets'); };
 
 function activeFilterCount() {
   return ['domain', 'type'].filter(key => filters[key]).length + (filters.finish !== 'all' ? 1 : 0)
@@ -833,8 +864,19 @@ backToTop.addEventListener('click', () => {
 });
 updateBackToTop();
 
+const showCollectionSection = () => $('lapok').scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+const bottomNav = mountNav(location.hash === '#szettek' ? 'sets' : 'collection', {
+  onSets: () => { switchView('sets'); history.replaceState(null, '', '#szettek'); showCollectionSection(); },
+  onCollection: () => { switchView(view === 'sets' ? 'gallery' : view); history.replaceState(null, '', '#lapok'); showCollectionSection(); },
+});
+function applyHash() {
+  if (!cards) return;
+  if (location.hash === '#szettek') { switchView('sets'); bottomNav.setCurrent('sets'); showCollectionSection(); }
+}
+addEventListener('hashchange', applyHash);
+
 renderLanguage();
-loadCollection();
+loadCollection().then(applyHash);
 
 // Each profile is a separate collection; switching reloads the data in place.
 const profileUi = mountProfiles($('profile-button'), {onChange: async () => {

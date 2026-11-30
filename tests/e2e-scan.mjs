@@ -34,6 +34,6 @@ await page.goto(BASE + '/');
 await page.waitForSelector('#content .tile');
 await page.fill('#search', 'SYN-021');
 await page.waitForTimeout(300);
-console.log('collection shows SYN-021:', await page.textContent('#content .tile .tile-count').catch(() => 'missing'), '| total', await page.textContent('#total'));
+console.log('collection shows SYN-021:', await page.textContent('#content .tile .tile-steps').catch(() => 'missing'), '| total', await page.textContent('#total'));
 console.log(logs.filter(l => !l.startsWith('debug')).slice(0, 10).join('\n'));
 await browser.close();

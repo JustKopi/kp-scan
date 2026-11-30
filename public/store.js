@@ -3,15 +3,29 @@
 
 /* ---------- profiles: each person has a separate collection on this device ---------- */
 const PROFILES_KEY = 'kopi-profiles-v1';
-const DEFAULT_PROFILE = {id: 'main', name: ''};
+// The original collection belongs to Minotauruszx; Kopi starts empty.
+const DEFAULT_PROFILES = [{id: 'main', name: 'Minotauruszx'}, {id: 'kopi', name: 'Kopi'}];
+const DEFAULTS_FLAG = 'kopi-profiles-defaults-v1';
 
 export function profiles() {
   try {
     const value = JSON.parse(localStorage.getItem(PROFILES_KEY) || 'null');
     if (value?.list?.length) return value;
   } catch { /* fall through */ }
-  return {active: 'main', list: [DEFAULT_PROFILE]};
+  return {active: 'main', list: DEFAULT_PROFILES.map(p => ({...p}))};
 }
+
+// One-time: name the original profile and add Kopi on devices that already have profiles.
+try {
+  if (!localStorage.getItem(DEFAULTS_FLAG)) {
+    const value = profiles();
+    const main = value.list.find(p => p.id === 'main');
+    if (main && !main.name) main.name = 'Minotauruszx';
+    if (!value.list.some(p => p.id === 'kopi' || p.name.trim().toLowerCase() === 'kopi')) value.list.push({id: 'kopi', name: 'Kopi'});
+    localStorage.setItem(PROFILES_KEY, JSON.stringify(value));
+    localStorage.setItem(DEFAULTS_FLAG, '1');
+  }
+} catch { /* storage unavailable */ }
 const saveProfiles = value => {
   localStorage.setItem(PROFILES_KEY, JSON.stringify(value));
   dispatchEvent(new CustomEvent('profilechange'));

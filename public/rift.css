@@ -620,7 +620,6 @@ footer details[open] > :not(summary) { animation: reveal-footer .24s ease-out bo
 .scanner-link > svg { color: #0b1030; }
 @media (max-width: 440px) {
   .masthead-inner { width: calc(100% - 16px); gap: 8px; padding-inline: 10px; }
-  .brand > span { display: none; } /* the crest stays; five actions need the room */
   .nav-actions { gap: 4px; }
   .nav-actions .action-button, .nav-actions .export, .nav-actions .scanner-link { min-height: 42px; padding: 6px 7px; }
   .brand { gap: 7px; }
@@ -699,3 +698,34 @@ footer details[open] > :not(summary) { animation: reveal-footer .24s ease-out bo
 }
 
 .profile-switch { margin: 8px 0 2px; }
+
+/* tiles are focusable divs (they hold their own − / + buttons) */
+.tile { cursor: pointer; color: inherit; }
+.tile:focus-visible { outline: 2px solid #a5edff; outline-offset: 3px; }
+.tile-steps { display: grid; gap: 4px; margin: 6px 0; padding-inline: 5px; }
+.tile-step { display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 6px; }
+.tile-step button { min-height: 34px; min-width: 34px; padding: 0; border-radius: 10px; font-size: 19px; line-height: 1; box-shadow: none; background: #ffffff12; }
+.tile-step button:disabled { opacity: .35; cursor: default; }
+.tile-step b { min-width: 1.4em; text-align: center; font-size: 17px; }
+.tile-step i { font-style: normal; font-size: 13px; color: var(--muted); }
+.tile-step.foil b, .tile-step.foil i { color: var(--violet); }
+
+@media (max-width: 640px) {
+  /* bottom bar has the scanner; the header keeps the rest */
+  .nav-actions .scanner-link { display: none; }
+  /* compact hero so the cards start sooner */
+  .intro { min-height: 0; height: 230px; align-items: end; padding-inline: 16px; }
+  .hero-art { object-position: 50% 22%; }
+  .hero-copy { padding: 0 0 14px; }
+  .hero-copy p, .hero-button, .hero-teemo { display: none; }
+  #collection-title { font-size: clamp(34px, 11vw, 46px); line-height: .95; }
+  .stats { margin-block: 10px 18px; gap: 8px; }
+  /* steppers in the 3-column grid */
+  .tile-steps { gap: 3px; margin: 3px 0; padding-inline: 0; }
+  .tile-step { grid-template-columns: 26px 1fr 26px; gap: 2px; }
+  .tile-step i { display: none; }
+  .tile-step b { font-size: 14px; }
+  .tile-step button { min-height: 28px; min-width: 26px; border-radius: 8px; font-size: 16px; }
+  .tile-step:only-child { grid-template-columns: 26px 1fr 26px; }
+}
+@media (max-width: 640px) { .tile-step.foil b::before { content: "✦ "; font-size: 12px; } }
