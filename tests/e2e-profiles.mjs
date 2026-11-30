@@ -1,0 +1,34 @@
+// Two profiles on one device must not mix: create "Anna", add cards, switch back.
+import {createRequire} from 'node:module';
+const require = createRequire('/opt/npm-tools/node_modules/');
+const {chromium} = require('playwright');
+const URL_ = 'http://localhost:8080/kp-scan/';
+const b = await chromium.launch({executablePath: '/usr/bin/google-chrome'});
+const p = await b.newPage({viewport: {width: 390, height: 844}, deviceScaleFactor: 2, isMobile: true});
+const errs = []; p.on('pageerror', e => errs.push(e.message));
+await p.route(/dotgg/, r => r.abort());
+await p.goto(URL_);
+await p.waitForSelector('#content .tile');
+const totalMain = await p.textContent('#total');
+await p.click('#profile-button');
+await p.fill('.profile-dialog input', 'Anna');
+await p.click('.profile-dialog form button');
+await p.waitForTimeout(500);
+console.log('Anna: chip', await p.textContent('#profile-button'), '| total', await p.textContent('#total'));
+// add two cards via the store for Anna, as the scanner does
+await p.evaluate(async () => { const s = await import('./store.js'); await s.applyOps([{code: 'SYN-005', finish: 'normal', delta: 2}]); });
+await p.goto(URL_ + 'scan.html');
+await p.waitForSelector('#profile-button .name');
+console.log('scanner profile:', await p.textContent('#profile-button .name'));
+await p.goto(URL_);
+await p.waitForSelector('#content .tile');
+console.log('Anna total after add', await p.textContent('#total'));
+await p.screenshot({path: '/tmp/profiles-anna.png'});
+await p.click('#profile-button');
+await p.waitForTimeout(200);
+await p.screenshot({path: '/tmp/profiles-dialog.png'});
+await p.click('.profile-row:not(.active) .pick');
+await p.waitForTimeout(600);
+console.log('back to main: total', await p.textContent('#total'), '(was', totalMain + ')', 'chip', await p.textContent('#profile-button'));
+console.log('errors', errs);
+await b.close();

@@ -37,7 +37,7 @@
 <main>
 <div id="rift-rain" class="rift-rain" data-hero aria-hidden="true"></div>
 <section class="intro" aria-labelledby="collection-title">
-  <img class="hero-art" src="art/champions.png" alt="" width="1052" height="992" fetchpriority="high">
+  <img class="hero-art" src="art/champions.webp" alt="" width="1052" height="992" fetchpriority="high">
   <svg class="hero-orbit" viewBox="0 0 660 520" fill="none" aria-hidden="true">
     <ellipse cx="354" cy="237" rx="297" ry="148" transform="rotate(-24 354 237)" stroke="currentColor" stroke-width="1"/>
     <path d="M32 355C157 462 539 369 632 155M548 73l14 14-14 14-14-14zM82 375l7 7-7 7-7-7z" stroke="currentColor"/>
@@ -65,15 +65,16 @@
     <small class="currency-hint" aria-hidden="true">⇄ HUF</small>
   </button>
 </section><section id="lapok" class="collection" aria-labelledby="cards-title">
-<div class="collection-heading"><div><div class="eyebrow"><span class="diamond"></span> <span data-i18n="myCollection">My collection</span></div><h2 id="cards-title" data-i18n="cards">Cards</h2></div><div class="view-switch" role="group" aria-label="Card view" data-i18n-aria-label="views"><button class="tab" id="list" aria-controls="content" aria-pressed="false" disabled data-i18n="list">☷ List</button> <button class="tab active" id="gallery" aria-controls="content" aria-pressed="true" disabled data-i18n="gallery">▦ Gallery</button></div></div>
+<div class="collection-heading"><div><div class="eyebrow"><span class="diamond"></span> <span data-i18n="myCollection">My collection</span></div><button type="button" id="profile-button" class="profile-switch"></button><h2 id="cards-title" data-i18n="cards">Cards</h2></div><div class="view-switch" role="group" aria-label="Card view" data-i18n-aria-label="views"><button class="tab" id="list" aria-controls="content" aria-pressed="false" disabled data-i18n="list">☷ List</button> <button class="tab active" id="gallery" aria-controls="content" aria-pressed="true" disabled data-i18n="gallery">▦ Gallery</button> <button class="tab" id="sets" aria-controls="content" aria-pressed="false" disabled data-i18n="sets">◔ Sets</button></div></div>
 <div class="price-check"><div id="price-check"></div><div id="exchange-rate"></div></div>
 <div class="toolbar">
+  <button type="button" class="filter-toggle" id="filter-toggle" aria-expanded="false" aria-controls="filter-panel"><span data-i18n="filters">Filters</span> <span class="filter-count" id="filter-count"></span></button>
   <input id="search" class="search" type="search" placeholder="Name, code, or text…" data-i18n-placeholder="searchPlaceholder" aria-label="Search cards" data-i18n-aria-label="search">
   <label class="filter-series"><span data-i18n="set">Set</span><select id="series" aria-label="Set" data-i18n-aria-label="set"><option value="" data-i18n="allSets">All sets</option></select></label>
   <select id="rarity" aria-label="Rarity" data-i18n-aria-label="rarity"><option value="" data-i18n="allRarities">All rarities</option></select>
   <select id="sort" aria-label="Sort order" data-i18n-aria-label="sort"><option value="code" data-i18n="byNumber">Card number</option><option value="name" data-i18n="byName">Name</option><option value="quantity" data-i18n="byQuantity">Quantity ↓</option><option value="value" data-i18n="byValue">Total value ↓</option><option value="price" data-i18n="byPrice">Unit price ↓</option></select>
 </div>
-<div class="icon-filters">
+<div class="icon-filters" id="filter-panel">
   <div class="rune-filter-slot">
     <img class="rumble" src="art/rumble-full.webp" alt="">
     <div class="filter-block filter-runes">

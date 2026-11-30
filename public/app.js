@@ -1,5 +1,7 @@
 import {messages} from './i18n.js';
 import * as store from './store.js';
+import {renderSets} from './sets.js';
+import {mountProfiles} from './profiles.js';
 
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let data,cards,view='gallery';
 const formats = Object.fromEntries([['en', 'en-GB'], ['hu', 'hu-HU']].map(([lang, locale]) => [lang, {
@@ -250,12 +252,19 @@ function render() {
   $('date').textContent = data.priceDate
     ? t('priceGuideDate', {date: formats[language].date.format(new Date(data.priceDate))})
     : t('priceGuideMissing');
-  for (const name of ['list', 'gallery']) {
+  for (const name of ['list', 'gallery', 'sets']) {
     const active = name === view;
     $(name).classList.toggle('active', active);
     $(name).setAttribute('aria-pressed', String(active));
   }
-  if (!matches.length) {
+  $('lapok').classList.toggle('sets-mode', view === 'sets');
+  updateFilterCount();
+  if (view === 'sets') {
+    renderSets($('content'), {
+      catalog: data.catalog, cards, prices: priceSnapshot?.prices, wishlist: store.wishlist(), seriesNames,
+      money: value => panelCurrency === 'HUF' && exchangeRate ? formatHuf(value) : eur(value), t, openSets,
+    });
+  } else if (!matches.length) {
     const message = domain === 'colorless' && !cards.some(isColorlessMainDeck)
       ? t('noColorless')
       : t('noMatches');
@@ -482,7 +491,29 @@ function mergeCard(changed) {
   else render();
 }
 
+const openSets = new Set();
+$('content').addEventListener('toggle', event => {
+  const set = event.target.dataset?.set;
+  if (!set) return;
+  if (event.target.open) openSets.add(set); else openSets.delete(set);
+}, true);
+
+function catalogCardFor(code) {
+  const info = data.catalog.cards.find(card => card.code === code);
+  if (!info) return null;
+  const owned = cards.find(card => card.code === code);
+  if (owned) return owned;
+  const [trend, trendFoil] = priceSnapshot?.prices?.[info.cmid] || [];
+  return {...info, id: info.code, normal: 0, foil: 0,
+    normalPrice: info.hasNormal !== false && trend > 0 ? trend : null,
+    foilPrice: info.hasFoil !== false && trendFoil > 0 ? trendFoil : null};
+}
+
 $('content').addEventListener('click', event => {
+  const wish = event.target.closest('[data-wish]');
+  if (wish) { store.toggleWish(wish.dataset.wish); render(); return; }
+  const missing = event.target.closest('[data-code]');
+  if (missing) { const card = catalogCardFor(missing.dataset.code); if (card) showCardDetail(card); return; }
   const button = event.target.closest('[data-id]');
   if (!button) return;
   const card = cards.find(item => item.id === button.dataset.id);
@@ -502,6 +533,20 @@ for (const id of ['series', 'rarity', 'sort']) {
 }
 $('list').onclick = () => switchView('list');
 $('gallery').onclick = () => switchView('gallery');
+$('sets').onclick = () => switchView('sets');
+
+function activeFilterCount() {
+  return ['domain', 'type'].filter(key => filters[key]).length + (filters.finish !== 'all' ? 1 : 0)
+    + ['series', 'rarity'].filter(id => $(id).value).length;
+}
+function updateFilterCount() {
+  const count = activeFilterCount();
+  $('filter-count').textContent = count ? count : '';
+}
+$('filter-toggle').onclick = () => {
+  const open = $('lapok').classList.toggle('filters-open');
+  $('filter-toggle').setAttribute('aria-expanded', String(open));
+};
 
 let priceSnapshot;
 let animationTimer;
@@ -706,6 +751,7 @@ async function loadCollection() {
     render();
     $('list').disabled = false;
     $('gallery').disabled = false;
+    $('sets').disabled = false;
     $('refresh').disabled = false;
     canEdit = true; // the collection is stored on this device
     $('collection-import').hidden = !canEdit;
@@ -789,3 +835,17 @@ updateBackToTop();
 
 renderLanguage();
 loadCollection();
+
+// Each profile is a separate collection; switching reloads the data in place.
+const profileUi = mountProfiles($('profile-button'), {onChange: async () => {
+  profileUi.refresh();
+  data = await store.loadCollection();
+  cards = data.cards;
+  refreshFilterOptions();
+  if (priceSnapshot) applyPrices(priceSnapshot, true);
+  else render();
+  animateView(4);
+}});
+
+// Offline support (not on localhost dev servers without HTTPS is fine too).
+if ('serviceWorker' in navigator) navigator.serviceWorker.register(new URL('sw.js', document.baseURI)).catch(() => {});

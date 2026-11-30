@@ -1,6 +1,7 @@
 import {CARD_ASPECT, ScanTracker, foilSignal, matchGuide} from './core.js';
 import {loadIndex} from './index-builder.js';
 import * as store from '../store.js';
+import {mountProfiles, profileName} from '../profiles.js';
 import {detectCards, loadOpenCV, recognise} from './multi.js';
 
 const $ = id => document.getElementById(id);
@@ -31,6 +32,8 @@ const TEXT = {
     cvFailed: 'A többlapos felismerő nem töltött be (OpenCV). Az egyesével szkennelés működik.',
     multiMissing: 'Ha egy lapot nem jelöltem be a képen, azt nem találtam – azt szkenneld egyesével.',
     noMatches: 'Nincs találat',
+    scanningFor: 'Ide szkennelsz:', profileNow: 'Most ide szkennelsz: {name}',
+    foilLearned: 'Automatikusan hangolva {count} lapod alapján (a javításaidból tanul).', foilManual: 'Kézzel beállítva.', foilAuto: 'Tanuljon a javításaimból',
     notThis: '✕ Nem ez – visszavonás', next: 'Tovább', confirmDelay: 'Megerősítő kép ideje (mp)', undone: 'Visszavonva',
     helpTitle: 'Így ismeri fel a legjobban', helpSingle: 'Egyesével', helpMulti: 'Több lap egy fotón',
     tipFill: 'A lap kitölti a keretet, a négy sarka a keret sarkainál.', tipWhole: 'Az egész lap látszik a szélével együtt, nem takarja ujj.',
@@ -66,6 +69,8 @@ const TEXT = {
     cvFailed: 'The multi-card detector (OpenCV) failed to load. One-by-one scanning still works.',
     multiMissing: 'Any card not outlined in the photo was not found – scan it on its own.',
     noMatches: 'No matches',
+    scanningFor: 'Scanning into:', profileNow: 'Now scanning into: {name}',
+    foilLearned: 'Tuned automatically from {count} of your cards (learns from your corrections).', foilManual: 'Set manually.', foilAuto: 'Learn from my corrections',
     notThis: '✕ Not this – undo', next: 'Next', confirmDelay: 'Confirmation time (s)', undone: 'Undone',
     helpTitle: 'How to get the best recognition', helpSingle: 'One by one', helpMulti: 'Many cards in one photo',
     tipFill: 'The card fills the frame, its corners at the frame corners.', tipWhole: 'The whole card is visible including its border, no fingers over it.',
@@ -143,10 +148,10 @@ let saving = Promise.resolve();
 let pendingWrites = 0, syncError = null;
 const newOpId = () => Date.now().toString(36) + Math.random().toString(36).slice(2);
 
-function enqueue(code, finish, delta) {
+function enqueue(code, finish, delta, profileId = store.activeProfile().id) {
   const opId = newOpId();
   pendingWrites++;
-  saving = saving.then(() => store.applyOps([{code, finish, delta}]))
+  saving = saving.then(() => store.applyOps([{code, finish, delta}], profileId))
     .then(() => { syncError = null; }, () => { syncError = 'saveFailed'; })
     .finally(() => { pendingWrites--; renderSync(); });
   return opId;
@@ -173,21 +178,61 @@ function decideFinish(card, signal) {
 function addCard(code, {finish, auto = false, variants = [], signal = null}) {
   const card = catalog.get(code);
   if (!card) return;
-  const opId = enqueue(code, finish, 1);
-  session.unshift({key: opId, code, finish, auto, opIds: [opId], variants, signal});
+  const profile = store.activeProfile().id;
+  const opId = enqueue(code, finish, 1, profile);
+  session.unshift({key: opId, code, finish, auto, autoSource: auto, opIds: [opId], variants, signal, profile});
   renderSession();
 }
 
+/* ---------- foil learning: corrections tune the Auto threshold ---------- */
+const FOIL_KEY = 'kopi-foil-samples';
+function foilSamples() {
+  try { return JSON.parse(localStorage.getItem(FOIL_KEY) || '[]'); } catch { return []; }
+}
+function learnFoil(item) {
+  if (item.recorded || item.signal == null || !item.autoSource) return;
+  item.recorded = true;
+  const samples = [...foilSamples(), {s: Number(item.signal.toFixed(3)), foil: item.finish === 'foil'}].slice(-300);
+  try { localStorage.setItem(FOIL_KEY, JSON.stringify(samples)); } catch {}
+  tuneFoil();
+}
+// Threshold with the fewest mistakes on what the user confirmed or corrected.
+export function bestFoilThreshold(samples) {
+  const foils = samples.filter(x => x.foil).length, normals = samples.length - foils;
+  if (foils < 3 || normals < 3) return null;
+  const candidates = [...new Set(samples.map(x => x.s))].sort((a, b) => a - b);
+  let best = null, bestErrors = Infinity;
+  for (let i = 0; i <= candidates.length; i++) {
+    const th = i === 0 ? candidates[0] - 0.01 : i === candidates.length ? candidates.at(-1) + 0.01 : (candidates[i - 1] + candidates[i]) / 2;
+    const errors = samples.filter(x => (x.s > th) !== x.foil).length;
+    if (errors < bestErrors || (errors === bestErrors && th > best)) { best = th; bestErrors = errors; }
+  }
+  return Math.min(0.95, Math.max(0.05, best));
+}
+function tuneFoil() {
+  const samples = foilSamples();
+  const tuned = settings.foilManual ? null : bestFoilThreshold(samples);
+  if (tuned != null) { settings.foil = Number(tuned.toFixed(2)); saveSettings(); }
+  if ($('set-foil')) { $('set-foil').value = settings.foil; $('out-foil').textContent = settings.foil.toFixed(2); }
+  if ($('foil-learned')) $('foil-learned').textContent = settings.foilManual ? t('foilManual') : t('foilLearned', {count: samples.length});
+}
+// Cards left untouched count as confirmed when the user leaves the page.
+addEventListener('pagehide', () => { for (const item of session) learnFoil(item); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) for (const item of session) learnFoil(item); });
+
 function changeItem(item, {code = item.code, finish = item.finish}) {
   if (code === item.code && finish === item.finish) return;
-  item.opIds.push(enqueue(item.code, item.finish, -1), enqueue(code, finish, 1));
+  const finishChanged = finish !== item.finish;
+  item.opIds.push(enqueue(item.code, item.finish, -1, item.profile), enqueue(code, finish, 1, item.profile));
   if (code !== item.code) item.variants = [item.code, ...item.variants.filter(v => v !== code)];
   Object.assign(item, {code, finish, auto: false});
+  if (finishChanged) learnFoil(item);
   renderSession();
 }
 
 function undoItem(item) {
-  enqueue(item.code, item.finish, -1);
+  item.recorded = true; // a wrong card says nothing about foil
+  enqueue(item.code, item.finish, -1, item.profile);
   session.splice(session.indexOf(item), 1);
   renderSession();
 }
@@ -589,6 +634,7 @@ function bindRange(id, out, key) {
     settings[key] = Number($(id).value);
     $(out).textContent = settings[key].toFixed(2);
     tracker.threshold = settings.threshold;
+    if (key === 'foil') { settings.foilManual = true; tuneFoil(); }
     saveSettings();
   };
 }
@@ -597,6 +643,9 @@ $('help-button').onclick = () => $('help-dialog').showModal();
 bindRange('set-threshold', 'out-threshold', 'threshold');
 bindRange('set-foil', 'out-foil', 'foil');
 bindRange('set-delay', 'out-delay', 'delay');
+$('foil-auto').checked = !settings.foilManual;
+$('foil-auto').onchange = () => { settings.foilManual = !$('foil-auto').checked; saveSettings(); tuneFoil(); };
+tuneFoil();
 $('set-sound').checked = settings.sound;
 $('set-sound').onchange = () => { settings.sound = $('set-sound').checked; saveSettings(); };
 $('set-debug').checked = settings.debug;
@@ -606,6 +655,16 @@ $('lang').onclick = () => {
   try { localStorage.setItem('riftbound-language', lang); } catch {}
   applyText();
 };
+
+/* ---------- profile ---------- */
+// Switching starts a fresh session list; what was scanned stays in the previous profile.
+const profileUi = mountProfiles($('profile-button'), {onChange: () => {
+  for (const item of session) learnFoil(item);
+  session.length = 0;
+  renderSession();
+  profileUi.refresh();
+  setHint(t('profileNow', {name: profileName(store.activeProfile())}));
+}});
 
 /* ---------- boot ---------- */
 function progress(text, fraction) {
@@ -646,3 +705,6 @@ $('start-button').onclick = async () => {
   else setHint(t('holdCard'));
 };
 boot();
+
+// Offline support (not on localhost dev servers without HTTPS is fine too).
+if ('serviceWorker' in navigator) navigator.serviceWorker.register(new URL('sw.js', document.baseURI)).catch(() => {});

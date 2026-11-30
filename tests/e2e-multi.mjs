@@ -11,6 +11,7 @@ const logs = [];
 page.on('pageerror', e => logs.push('pageerror: ' + e.message));
 page.on('console', m => logs.push(m.type() + ': ' + m.text()));
 await page.route(/opencv\.js$/, route => route.fulfill({body: readFileSync('/home/claude/work/node_modules/@techstark/opencv-js/dist/opencv.js'), contentType: 'text/javascript'}));
+await page.addInitScript(() => localStorage.setItem('kopi-scan-help-seen', '1'));
 await page.goto('http://localhost:8080/kp-scan/scan.html');
 await page.waitForFunction(() => !document.getElementById('start-button').disabled, null, {timeout: 240000});
 await page.click('#start-button');

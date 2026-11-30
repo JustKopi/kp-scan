@@ -1,7 +1,58 @@
 // Data layer for the static site. The collection lives on this device (localStorage);
 // catalogue, prices and the recognition index are files built by the GitHub Action.
 
-const KEY = 'kopi-collection-v1';
+/* ---------- profiles: each person has a separate collection on this device ---------- */
+const PROFILES_KEY = 'kopi-profiles-v1';
+const DEFAULT_PROFILE = {id: 'main', name: ''};
+
+export function profiles() {
+  try {
+    const value = JSON.parse(localStorage.getItem(PROFILES_KEY) || 'null');
+    if (value?.list?.length) return value;
+  } catch { /* fall through */ }
+  return {active: 'main', list: [DEFAULT_PROFILE]};
+}
+const saveProfiles = value => {
+  localStorage.setItem(PROFILES_KEY, JSON.stringify(value));
+  dispatchEvent(new CustomEvent('profilechange'));
+};
+export const activeProfile = () => {
+  const value = profiles();
+  return value.list.find(p => p.id === value.active) || value.list[0];
+};
+export function switchProfile(id) {
+  const value = profiles();
+  if (!value.list.some(p => p.id === id)) return;
+  value.active = id;
+  saveProfiles(value);
+}
+export function addProfile(name) {
+  const value = profiles();
+  const id = 'p' + Date.now().toString(36);
+  value.list.push({id, name: String(name).trim().slice(0, 40)});
+  value.active = id;
+  saveProfiles(value);
+  return id;
+}
+export function renameProfile(id, name) {
+  const value = profiles();
+  const profile = value.list.find(p => p.id === id);
+  if (profile) { profile.name = String(name).trim().slice(0, 40); saveProfiles(value); }
+}
+export function deleteProfile(id) {
+  const value = profiles();
+  if (value.list.length < 2) return false;
+  value.list = value.list.filter(p => p.id !== id);
+  if (value.active === id) value.active = value.list[0].id;
+  saveProfiles(value);
+  localStorage.removeItem(collectionKey(id));
+  localStorage.removeItem(wishKey(id));
+  return true;
+}
+// The first profile keeps the original keys, so existing data stays where it was.
+const suffix = id => id === 'main' ? '' : ':' + id;
+const collectionKey = id => 'kopi-collection-v1' + suffix(id);
+const wishKey = id => 'kopi-wishlist-v1' + suffix(id);
 const base = new URL('./', document.baseURI);
 export const dataUrl = path => new URL('data/' + path, base).href;
 
@@ -23,26 +74,26 @@ export const loadPrices = () => getJSON(dataUrl('prices.json'));
 /* ---------- collection storage ---------- */
 // Stored shape: {version: 1, cards: {CODE: {normal, foil, updatedAt}}, updatedAt}
 
-function readStore() {
+function readStore(id = activeProfile().id) {
   try {
-    const value = JSON.parse(localStorage.getItem(KEY) || 'null');
+    const value = JSON.parse(localStorage.getItem(collectionKey(id)) || 'null');
     if (value?.version === 1 && value.cards) return value;
   } catch { /* fall through */ }
   return null;
 }
 
-function writeStore(store) {
+function writeStore(store, id = activeProfile().id) {
   store.updatedAt = new Date().toISOString();
-  localStorage.setItem(KEY, JSON.stringify(store));
+  localStorage.setItem(collectionKey(id), JSON.stringify(store));
   dispatchEvent(new CustomEvent('collectionchange'));
 }
 
 // First visit: start from the collection bundled with the site (the old v21 data).
-async function ensureStore() {
-  let store = readStore();
+async function ensureStore(id = activeProfile().id) {
+  let store = readStore(id);
   if (store) return store;
   store = {version: 1, cards: {}};
-  try {
+  if (id === 'main') try {
     const seed = await getJSON(new URL('data.json', base).href);
     for (const card of seed.cards || []) {
       if (card.normal || card.foil) {
@@ -50,7 +101,7 @@ async function ensureStore() {
       }
     }
   } catch { /* empty collection is fine */ }
-  writeStore(store);
+  writeStore(store, id);
   return store;
 }
 
@@ -74,8 +125,9 @@ export async function loadCollection() {
 }
 
 // ops: [{code, finish: 'normal'|'foil', delta}] or [{code, set: {normal, foil}}]
-export async function applyOps(ops) {
-  const [catalog, store] = await Promise.all([loadCatalog(), ensureStore()]);
+// `profileId` pins the write to the profile that was active when the scan happened.
+export async function applyOps(ops, profileId = activeProfile().id) {
+  const [catalog, store] = await Promise.all([loadCatalog(), ensureStore(profileId)]);
   const canonical = new Map(catalog.cards.map(card => [codeKey(card.code), card.code]));
   const now = new Date().toISOString();
   for (const op of ops) {
@@ -86,7 +138,7 @@ export async function applyOps(ops) {
     entry.updatedAt = now;
     store.cards[code] = entry;
   }
-  writeStore(store);
+  writeStore(store, profileId);
 }
 
 export async function counts(code) {
@@ -150,11 +202,29 @@ async function importBackup(backup) {
     else result.changed++;
     store.cards[code] = {normal: entry.normal, foil: entry.foil, updatedAt: entry.updatedAt || new Date().toISOString()};
   }
+  if (Array.isArray(backup.wishlist)) {
+    const merged = [...new Set([...wishlist(), ...backup.wishlist.filter(code => typeof code === 'string')])];
+    localStorage.setItem(wishKey(activeProfile().id), JSON.stringify(merged));
+  }
   writeStore(store);
   return result;
 }
 
 export async function exportBackup() {
   const store = await ensureStore();
-  return JSON.stringify({format: 'kopi-collection', exportedAt: new Date().toISOString(), cards: store.cards}, null, 1);
+  return JSON.stringify({format: 'kopi-collection', profile: activeProfile().name || null, exportedAt: new Date().toISOString(), cards: store.cards}, null, 1);
+}
+
+/* ---------- wishlist ---------- */
+
+export function wishlist() {
+  try { const list = JSON.parse(localStorage.getItem(wishKey(activeProfile().id)) || '[]'); return Array.isArray(list) ? list : []; }
+  catch { return []; }
+}
+export function toggleWish(code) {
+  const list = wishlist();
+  const index = list.indexOf(code);
+  if (index >= 0) list.splice(index, 1); else list.push(code);
+  localStorage.setItem(wishKey(activeProfile().id), JSON.stringify(list));
+  return index < 0;
 }

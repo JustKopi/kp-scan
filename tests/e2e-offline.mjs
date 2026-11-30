@@ -1,0 +1,24 @@
+// Visit once online, then reload both pages with the network off.
+import {createRequire} from 'node:module';
+const require = createRequire('/opt/npm-tools/node_modules/');
+const {chromium} = require('playwright');
+const b = await chromium.launch({executablePath: '/usr/bin/google-chrome'});
+const ctx = await b.newContext();
+const p = await ctx.newPage();
+await p.addInitScript(() => localStorage.setItem('kopi-scan-help-seen', '1'));
+await p.route(/dotgg/, r => r.abort());
+await p.goto('http://localhost:8080/kp-scan/');
+await p.waitForSelector('#content .tile');
+await p.evaluate(() => navigator.serviceWorker.ready);
+await p.goto('http://localhost:8080/kp-scan/scan.html');
+await p.waitForFunction(() => !document.getElementById('start-button').disabled, null, {timeout: 60000});
+await p.waitForTimeout(1000);
+await ctx.setOffline(true);
+await p.goto('http://localhost:8080/kp-scan/scan.html');
+await p.waitForFunction(() => !document.getElementById('start-button').disabled, null, {timeout: 30000});
+console.log('offline scanner:', await p.textContent('#progress-text'));
+await p.route(/dotgg/, r => r.abort());
+await p.goto('http://localhost:8080/kp-scan/');
+await p.waitForSelector('#content .tile', {timeout: 30000});
+console.log('offline collection total:', await p.textContent('#total'));
+await b.close();

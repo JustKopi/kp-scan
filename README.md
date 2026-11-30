@@ -14,6 +14,13 @@
   Az új kártyák és az árak így maguktól frissülnek.
 - **A felismerés a telefonon fut** (`public/scan/core.js`). Az oldal egyszer letölti az indexet (pár MB), utána minden helyben történik.
 
+## Funkciók
+
+- **Profilok:** minden profilnak (pl. neked és a barátnődnek) külön gyűjteménye és kívánságlistája van ugyanazon az eszközön. Váltani a gyűjtemény fejlécében vagy a szkennerben az „Ide szkennelsz” gombbal lehet.
+- **Szettek nézet:** szettenként mutatja, hány százalék van meg, mi hiányzik, és mennyibe kerülne befejezni. A ☆ gombbal a lap a kívánságlistára kerül.
+- **Offline:** egy online megnyitás után a gyűjtemény és a szkenner net nélkül is működik (service worker). A kártyaképek közül azok vannak meg, amelyeket már egyszer láttál.
+- **Telefonon:** háromoszlopos rács, a szűrők egy „Szűrők” gomb mögött vannak.
+
 ## Szkenner
 
 - **Egyesével (alapértelmezett):** tartsd a lapot a keretbe. Pittyen, és a lap már bent is van. Ugyanazt a lapot újra beolvassa, ha közben kivetted a keretből.

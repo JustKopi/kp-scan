@@ -64,7 +64,19 @@ function catalogEntry(row) {
 }
 
 async function loadCatalog() {
-  const rows = SOURCE_DIR ? JSON.parse(await readFile(SOURCE_DIR + '/catalog.json', 'utf8')) : await fetchRetry(CATALOG_API, {timeout: 60000});
+  if (!SOURCE_DIR) {
+    try { return parseCatalog(await fetchRetry(CATALOG_API, {timeout: 60000})); }
+    catch (error) {
+      // DotGG down: keep serving yesterday's catalogue rather than failing the deploy.
+      if (!PREVIOUS_SITE) throw error;
+      log('catalogue source failed (' + error.message + '), using the previous build');
+      return fetchRetry(PREVIOUS_SITE + 'data/catalog.json', {tries: 2});
+    }
+  }
+  return parseCatalog(JSON.parse(await readFile(SOURCE_DIR + '/catalog.json', 'utf8')));
+}
+
+function parseCatalog(rows) {
   if (!Array.isArray(rows)) throw new Error('Catalogue is not an array');
   const seen = new Set();
   const cards = [];
@@ -175,4 +187,20 @@ await writeFile(OUT + '/data/prices.json', JSON.stringify(prices));
 await writeFile(OUT + '/data/index.json', JSON.stringify(index.meta));
 await writeFile(OUT + '/data/index.bin', index.bin);
 await writeFile(OUT + '/.nojekyll', '');
+
+// Service worker: inject the version and the list of files to keep offline.
+async function listFiles(dir, prefix = '') {
+  const {readdir} = await import('node:fs/promises');
+  const out = [];
+  for (const entry of await readdir(dir, {withFileTypes: true})) {
+    const rel = prefix + entry.name;
+    if (entry.isDirectory()) out.push(...await listFiles(dir + '/' + entry.name, rel + '/'));
+    else if (!/^(sw\.js|\.nojekyll|data\/index\.bin|gyujtemeny\.csv)$/.test(rel)) out.push(rel);
+  }
+  return out;
+}
+const shell = ['./', ...(await listFiles(OUT))];
+const buildId = createHash('sha256').update(JSON.stringify([catalog.version, index.meta.version, prices.checkedAt, Date.now()])).digest('hex').slice(0, 10);
+const sw = (await readFile(OUT + '/sw.js', 'utf8')).replaceAll('__BUILD__', buildId).replaceAll('__SHELL__', JSON.stringify(shell));
+await writeFile(OUT + '/sw.js', sw);
 log(`done in ${((Date.now() - started) / 1000).toFixed(1)}s → ${OUT}/`);
