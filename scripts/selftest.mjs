@@ -22,7 +22,7 @@ const catalog = JSON.parse(await readFile('_site/data/catalog.json', 'utf8'));
 const byCode = new Map(catalog.cards.map(card => [card.code, card]));
 const matcher = new Matcher(meta.codes.map((code, i) => ({code, d: new Int8Array(bin.buffer, bin.byteOffset + i * DIM, DIM)})), meta.groups);
 
-const VW = 540, VH = 960, GW = 454, GH = 634, MARGIN_CROP = 0.12, CROP_W = 150;
+const VW = 540, VH = 960, GW = 454, GH = 634, MARGIN_CROP = 0.12, CROP_W = 200;
 
 async function frame(bytes, landscape) {
   const scale = between(0.7, 1.08); // real users hold cards smaller than the guide

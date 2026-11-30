@@ -344,7 +344,7 @@ function guideInVideo() {
   };
 }
 
-const CROP_W = 150, MARGIN = 0.12;
+const CROP_W = 200, MARGIN = 0.12; // 200 px keeps detail when the card fills only ~70% of the guide
 const crop = document.createElement('canvas');
 const cropContext = crop.getContext('2d', {willReadFrequently: true});
 
