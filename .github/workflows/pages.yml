@@ -58,7 +58,7 @@ jobs:
         continue-on-error: true
       - name: AI engine index + calibration (experimental)
         run: |
-          npm install --no-save @huggingface/transformers@3.8.1
+          npm install --no-save --ignore-scripts @huggingface/transformers@3.8.1
           node scripts/ai-index.mjs
         continue-on-error: true
       - uses: actions/upload-pages-artifact@v3
