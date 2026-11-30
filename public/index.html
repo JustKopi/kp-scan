@@ -14,6 +14,10 @@
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10a8.7 8.7 0 1 1 .7 6M3.5 5.5V10H8m4-3v5l3 2"/></svg>
         <span class="nav-label" data-i18n="refresh">Refresh prices</span><span class="nav-short-label" data-i18n="prices">Prices</span>
       </button>
+      <a class="action-button scanner-link decks-link" href="decks.html" aria-label="Decks" data-i18n-aria-label="decksLabel">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3.5" width="11" height="15" rx="1.6"/><path d="M8.5 20.5h9a1.5 1.5 0 0 0 1.5-1.5V7"/></svg>
+        <span data-i18n="decks">Decks</span>
+      </a>
       <a class="action-button scanner-link" href="scan.html" aria-label="Open the card scanner" data-i18n-aria-label="scannerLabel">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3m8 0h3a1 1 0 0 1 1 1v3m0 8v3a1 1 0 0 1-1 1h-3m-8 0H5a1 1 0 0 1-1-1v-3"/><rect x="8.5" y="7" width="7" height="10" rx="1.2"/></svg>
         <span data-i18n="scanner">Scanner</span>
@@ -72,7 +76,7 @@
   <input id="search" class="search" type="search" placeholder="Name, code, or text…" data-i18n-placeholder="searchPlaceholder" aria-label="Search cards" data-i18n-aria-label="search">
   <label class="filter-series"><span data-i18n="set">Set</span><select id="series" aria-label="Set" data-i18n-aria-label="set"><option value="" data-i18n="allSets">All sets</option></select></label>
   <select id="rarity" aria-label="Rarity" data-i18n-aria-label="rarity"><option value="" data-i18n="allRarities">All rarities</option></select>
-  <select id="sort" aria-label="Sort order" data-i18n-aria-label="sort"><option value="code" data-i18n="byNumber">Card number</option><option value="name" data-i18n="byName">Name</option><option value="quantity" data-i18n="byQuantity">Quantity ↓</option><option value="value" data-i18n="byValue">Total value ↓</option><option value="price" data-i18n="byPrice">Unit price ↓</option></select>
+  <select id="sort" aria-label="Sort order" data-i18n-aria-label="sort"><option value="code" data-i18n="byNumber">Card number</option><option value="name" data-i18n="byName">Name</option><option value="quantity" data-i18n="byQuantity">Quantity ↓</option><option value="value" data-i18n="byValue">Total value ↓</option><option value="price" data-i18n="byPrice">Unit price ↓</option><option value="recent" data-i18n="byRecent">Recently scanned</option></select>
 </div>
 <div class="icon-filters" id="filter-panel">
   <div class="rune-filter-slot">

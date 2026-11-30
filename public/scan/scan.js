@@ -1,7 +1,7 @@
-import {CARD_ASPECT, ScanTracker, foilSignal, matchGuide} from './core.js';
+import {CARD_ASPECT, ScanTracker, foilSignal, matchGuide, presence} from './core.js';
 import {loadIndex} from './index-builder.js';
-import {collectorStrip, loadOcr, readText} from './ocr.js';
-import {pickByText, textCanDecide} from './ocr-match.js';
+import {collectorStrip, loadOcr, nameStrip, readText} from './ocr.js';
+import {matchCollector, matchName, pickByText, textCanDecide} from './ocr-match.js';
 import * as store from '../store.js';
 import {mountProfiles, profileName} from '../profiles.js';
 import {mountNav} from '../nav.js';
@@ -36,10 +36,12 @@ const TEXT = {
     cvFailed: 'A többlapos felismerő nem töltött be (OpenCV). Az egyesével szkennelés működik.',
     multiMissing: 'Ha egy lapot nem jelöltem be a képen, azt nem találtam – azt szkenneld egyesével.',
     noMatches: 'Nincs találat',
+    searchShort: 'Kézi hozzáadás', helpShort: 'Tippek',
+    tooDark: 'Túl sötét – több fény kell', noCard: 'Nincs lap a keretben', byName: 'név alapján', pause: 'Szünet', resume: 'Folytatás', pausedText: 'Szünet – koppints a folytatáshoz',
     ocrLoading: 'Szövegfelismerő betöltése (csak először)…', ocrReading: 'Kód olvasása…', byCode: 'kód alapján',
     scanningFor: 'Ide szkennelsz:', profileNow: 'Most ide szkennelsz: {name}',
     foilLearned: 'Automatikusan hangolva {count} lapod alapján (a javításaidból tanul).', foilManual: 'Kézzel beállítva.', foilAuto: 'Tanuljon a javításaimból',
-    notThis: '✕ Nem ez – visszavonás', next: 'Tovább', confirmDelay: 'Megerősítő kép ideje (mp)', undone: 'Visszavonva',
+    notThis: '✕ Nem ez', next: 'Tovább', confirmDelay: 'Megerősítő kép ideje (mp)', undone: 'Visszavonva',
     helpTitle: 'Így ismeri fel a legjobban', helpSingle: 'Egyesével', helpMulti: 'Több lap egy fotón',
     tipFill: 'A lap kitölti a keretet, a négy sarka a keret sarkainál.', tipWhole: 'Az egész lap látszik a szélével együtt, nem takarja ujj.',
     tipFlat: 'Egyenesen, szemből – ne döntsd meg.', tipLight: 'Egyenletes fény, csillanás nélkül. Tokos lapnál dönts egy picit, amíg eltűnik a tükröződés.',
@@ -74,10 +76,12 @@ const TEXT = {
     cvFailed: 'The multi-card detector (OpenCV) failed to load. One-by-one scanning still works.',
     multiMissing: 'Any card not outlined in the photo was not found – scan it on its own.',
     noMatches: 'No matches',
+    searchShort: 'Add manually', helpShort: 'Tips',
+    tooDark: 'Too dark – more light please', noCard: 'No card in the frame', byName: 'by name', pause: 'Pause', resume: 'Resume', pausedText: 'Paused – tap to resume',
     ocrLoading: 'Loading text recognition (first time only)…', ocrReading: 'Reading the code…', byCode: 'by code',
     scanningFor: 'Scanning into:', profileNow: 'Now scanning into: {name}',
     foilLearned: 'Tuned automatically from {count} of your cards (learns from your corrections).', foilManual: 'Set manually.', foilAuto: 'Learn from my corrections',
-    notThis: '✕ Not this – undo', next: 'Next', confirmDelay: 'Confirmation time (s)', undone: 'Undone',
+    notThis: '✕ Not this', next: 'Next', confirmDelay: 'Confirmation time (s)', undone: 'Undone',
     helpTitle: 'How to get the best recognition', helpSingle: 'One by one', helpMulti: 'Many cards in one photo',
     tipFill: 'The card fills the frame, its corners at the frame corners.', tipWhole: 'The whole card is visible including its border, no fingers over it.',
     tipFlat: 'Straight on – do not tilt it.', tipLight: 'Even light without glare. For sleeved cards tilt slightly until the reflection disappears.',
@@ -104,8 +108,13 @@ function applyText() {
 }
 
 /* ---------- settings ---------- */
-const settings = {threshold: 0.55, margin: 0.05, foil: 0.5, delay: 1.5, sound: true, debug: false, finishMode: 'auto'};
-try { Object.assign(settings, JSON.parse(localStorage.getItem('kopi-scan-settings') || '{}')); } catch {}
+const settings = {threshold: 0.55, margin: 0.05, foil: 0.5, delay: 3, sound: true, debug: false, finishMode: 'auto', version: 2};
+try {
+  const saved = JSON.parse(localStorage.getItem('kopi-scan-settings') || '{}');
+  // v1 defaulted to a 1.5 s confirmation; the new default is 3 s.
+  if (!saved.version && saved.delay === 1.5) delete saved.delay;
+  Object.assign(settings, saved, {version: 2});
+} catch {}
 const saveSettings = () => { try { localStorage.setItem('kopi-scan-settings', JSON.stringify(settings)); } catch {} };
 
 /* ---------- state ---------- */
@@ -186,7 +195,7 @@ function addCard(code, {finish, auto = false, variants = [], signal = null}) {
   if (!card) return;
   const profile = store.activeProfile().id;
   const opId = enqueue(code, finish, 1, profile);
-  session.unshift({key: opId, code, finish, auto, autoSource: auto, opIds: [opId], variants, signal, profile});
+  session.unshift({key: opId, code, finish, auto, autoSource: auto, opIds: [opId], variants, signal, profile, at: new Date()});
   renderSession();
 }
 
@@ -256,7 +265,7 @@ function renderSession() {
     li.dataset.status = itemStatus();
     li.querySelector('img').src = card.image || '';
     li.querySelector('strong').textContent = card.name;
-    li.querySelector('small').textContent = cardLine(card, item.code)
+    li.querySelector('small').textContent = item.at.toLocaleTimeString(lang === 'hu' ? 'hu-HU' : 'en-GB') + ' · ' + cardLine(card, item.code)
       + (settings.debug && item.signal != null ? ` · foil ${item.signal.toFixed(2)}` : '');
     const chip = li.querySelector('.finish');
     chip.textContent = t(item.finish);
@@ -364,12 +373,12 @@ function loop() {
   if (!running) return;
   const video = $('video');
   const next = () => video.requestVideoFrameCallback ? video.requestVideoFrameCallback(loop) : setTimeout(loop, 66);
-  if (mode !== 'single' || busy || reading || !matcher || document.hidden) { next(); return; }
+  if (mode !== 'single' || paused || busy || reading || !matcher || document.hidden) { next(); return; }
   busy = true;
   try {
     if (confirming) {
       const frame = grabGuide();
-      if (frame) tracker.observe(matchGuide(matcher, frame.img, frame.guide));
+      if (frame) tracker.observe(presence(frame.img, frame.guide).present ? matchGuide(matcher, frame.img, frame.guide) : null);
     } else {
       processFrame();
     }
@@ -378,26 +387,100 @@ function loop() {
 
 function setHint(text) { if ($('hint').textContent !== text) $('hint').textContent = text; }
 
+let stuckSince = 0, lastTextTry = 0;
 function processFrame() {
   const frame = grabGuide();
   if (!frame) return;
+  // No card in the frame (dark, empty mat, blur): never guess.
+  const here = presence(frame.img, frame.guide);
+  if (!here.present) {
+    tracker.push(null);
+    stuckSince = 0;
+    $('guide').dataset.state = 'idle';
+    setHint(t(here.mean < 28 ? 'tooDark' : 'noCard') + (settings.debug ? ` · ${here.mean.toFixed(0)}/${here.std.toFixed(0)}/${here.edges.toFixed(1)}` : ''));
+    return;
+  }
   const decision = matchGuide(matcher, frame.img, frame.guide);
   const result = tracker.push(decision);
   $('guide').dataset.state = result.state;
   const debug = settings.debug && decision ? ` · ${decision.code} ${decision.score.toFixed(2)}/${decision.margin.toFixed(2)}` : '';
   if (result.state === 'accepted') {
+    stuckSince = 0;
     const signal = foilSignal(matcher, result.decision.row, result.queries);
     if (needsText(result.decision)) { resolveWithText(result.decision, signal, frame.videoGuide); return; }
     commitScan(result.decision.code, result.decision, signal, null);
     setHint(t('removeCard') + debug);
-  } else if (result.state === 'locked') {
-    setHint(t('removeCard') + debug);
-  } else if (result.state === 'confirming' || result.state === 'seeking') {
-    setHint(t('looking') + debug);
-  } else {
-    setHint(t('holdCard') + debug);
+    return;
   }
+  if (result.state === 'locked') { stuckSince = 0; setHint(t('removeCard') + debug); return; }
+  // A card is there but the picture does not settle: read its name and code instead.
+  const now = performance.now();
+  stuckSince ||= now;
+  if (decision && now - stuckSince > 1800 && now - lastTextTry > 3500) {
+    lastTextTry = now;
+    lookupByText(decision, frame.videoGuide);
+    return;
+  }
+  setHint(t(result.state === 'idle' ? 'holdCard' : 'looking') + debug);
 }
+
+// The card rectangle in video pixels, from the guide and the scale that matched best.
+function cardInVideo(guide, scale = 1) {
+  const w = guide.w * scale, h = guide.h * scale;
+  return {x: guide.x + (guide.w - w) / 2, y: guide.y + (guide.h - h) / 2, w, h};
+}
+
+async function waitForOcr() {
+  const slow = setTimeout(() => setHint(t('ocrLoading')), 400);
+  try {
+    await Promise.race([loadOcr(), new Promise((_, reject) => setTimeout(() => reject(new Error('slow')), 15000))]);
+  } finally { clearTimeout(slow); }
+}
+
+// Whole-catalogue lookup by the printed code, then by the card name.
+async function lookupByText(decision, videoGuide) {
+  reading = true;
+  let codes = [], method = null;
+  try {
+    await waitForOcr();
+    setHint(t('ocrReading'));
+    const card = cardInVideo(videoGuide || guideInVideo(), decision.scale);
+    const cards = [...catalog.values()];
+    const codeText = await readText(collectorStrip($('video'), card), {kind: 'code'});
+    codes = matchCollector(codeText, cards);
+    method = codes.length ? 'text' : null;
+    if (!codes.length) {
+      const nameText = await readText(nameStrip($('video'), card), {kind: 'name'});
+      const named = matchName(nameText, cards);
+      if (named) { codes = named.codes; method = 'name'; }
+      if (settings.debug) setHint('OCR: ' + (codeText + ' | ' + nameText).replace(/\s+/g, ' ').trim().slice(0, 50));
+    }
+  } catch { /* text recognition unavailable */ }
+  reading = false;
+  if (!codes.length) { setHint(t('looking')); return; }
+  // Several printings share a code or name: the picture picks among them.
+  const ranked = matcher.rank([decision.query], matcher.rowsFor(codes), codes.length);
+  const code = ranked[0]?.code || codes[0];
+  const row = matcher.rowsFor([code])[0];
+  const signal = row == null ? 0 : foilSignal(matcher, row, [decision.query]);
+  tracker.locked = decision.code; tracker.absent = 0; tracker.candidate = null; tracker.streak = 0;
+  stuckSince = 0;
+  commitScan(code, {code, variants: codes.filter(c => c !== code), closeVariants: [], candidates: []}, signal, method);
+}
+
+/* ---------- pause ---------- */
+let paused = false;
+function setPaused(value) {
+  paused = value;
+  $('pause').setAttribute('aria-pressed', String(paused));
+  $('pause').textContent = paused ? '▶' : '⏸';
+  $('pause').setAttribute('aria-label', t(paused ? 'resume' : 'pause'));
+  $('paused').hidden = !paused;
+  if (paused) { tracker.push(null); stuckSince = 0; setHint(''); }
+  else setHint(t('holdCard'));
+}
+$('pause').onclick = () => setPaused(!paused);
+$('paused').onclick = () => setPaused(false);
 
 /* ---------- big confirmation: scanning pauses while it shows ---------- */
 let confirming = null;
@@ -410,7 +493,7 @@ function showConfirm(item, card, method = null) {
   $('confirm-image').alt = card.name;
   $('confirm-name').textContent = card.name;
   $('confirm-meta').textContent = (`${item.code} · ${card.rarity || ''} · ${t(item.finish)}`.replace(' ·  ·', ' ·'))
-    + (method === 'text' ? ' · ' + t('byCode') : '');
+    + (method === 'text' ? ' · ' + t('byCode') : method === 'name' ? ' · ' + t('byName') : '');
   el.hidden = false;
   const bar = $('confirm-bar');
   bar.animate?.([{transform: 'scaleX(1)'}, {transform: 'scaleX(0)'}], {duration: settings.delay * 1000, easing: 'linear', fill: 'forwards'});
@@ -446,14 +529,11 @@ async function resolveWithText(decision, signal, videoGuide) {
   const candidates = codes.map(code => ({code, name: catalog.get(code)?.name || ''}));
   let picked = null;
   try {
-    const loaded = loadOcr();
-    const slow = setTimeout(() => setHint(t('ocrLoading')), 400);
-    await Promise.race([loaded, new Promise((_, reject) => setTimeout(() => reject(new Error('slow')), 15000))]);
-    clearTimeout(slow);
+    await waitForOcr();
     setHint(t('ocrReading'));
     // Two tries: the strip is tiny and one frame can be blurred.
     for (let attempt = 0; attempt < 2 && !picked; attempt++) {
-      const text = await readText(collectorStrip($('video'), videoGuide || guideInVideo()));
+      const text = await readText(collectorStrip($('video'), cardInVideo(videoGuide || guideInVideo(), decision.scale)), {kind: 'code'});
       picked = pickByText(text, candidates);
       if (settings.debug) setHint('OCR: ' + text.replace(/\s+/g, ' ').trim().slice(0, 40));
     }
@@ -657,6 +737,7 @@ $('finish-mode').onclick = event => {
 };
 
 $('search-button').onclick = () => {
+  closeMore();
   $('search-dialog').showModal();
   $('search-input').value = '';
   renderSearch();
@@ -693,8 +774,16 @@ function bindRange(id, out, key) {
     saveSettings();
   };
 }
-$('settings-button').onclick = () => $('settings-dialog').showModal();
-$('help-button').onclick = () => $('help-dialog').showModal();
+$('settings-button').onclick = () => { closeMore(); $('settings-dialog').showModal(); };
+$('help-button').onclick = () => { closeMore(); $('help-dialog').showModal(); };
+function closeMore() { $('more-menu').hidden = true; $('more-button').setAttribute('aria-expanded', 'false'); }
+$('more-button').onclick = event => {
+  event.stopPropagation();
+  const open = $('more-menu').hidden;
+  $('more-menu').hidden = !open;
+  $('more-button').setAttribute('aria-expanded', String(open));
+};
+document.addEventListener('click', event => { if (!event.target.closest('#more-menu')) closeMore(); });
 bindRange('set-threshold', 'out-threshold', 'threshold');
 bindRange('set-foil', 'out-foil', 'foil');
 bindRange('set-delay', 'out-delay', 'delay');

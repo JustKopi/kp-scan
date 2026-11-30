@@ -252,33 +252,62 @@ export class Matcher {
 
 /* ---------- single-card (guide frame) search ---------- */
 
-const COARSE_SCALES = [0.9, 1, 1.1];
-const FINE_SCALES = [0.86, 0.93, 1, 1.07, 1.14];
+// Real cards (in sleeves, held a little away) often fill only 70-80% of the guide.
+const COARSE = [[0.72, 0], [0.82, 0], [0.92, 0], [1.02, 0], [1.12, 0], [0.82, 180], [0.97, 180]];
+const FINE_STEPS = [0.94, 1, 1.06];
 const FINE_SHIFTS = [-0.05, 0, 0.05];
 
 // `img` holds the guide region plus margin; `guide` is the card rectangle inside it.
-export function matchGuide(matcher, img, guide, {rotations = [0, 180]} = {}) {
+export function matchGuide(matcher, img, guide) {
   const cx = guide.x + guide.w / 2, cy = guide.y + guide.h / 2;
   const rect = (scale, dx, dy) => {
     const w = guide.w * scale, h = guide.h * scale;
     return [cx + dx * guide.w - w / 2, cy + dy * guide.h - h / 2, w, h];
   };
-  const coarse = [];
-  for (const rot of rotations) for (const s of COARSE_SCALES) coarse.push(describe(img, ...rect(s, 0, 0), rot));
-  const shortlist = matcher.rank(coarse, null, 10);
+  const coarse = COARSE.map(([s, rot]) => ({s, rot, q: describe(img, ...rect(s, 0, 0), rot)}));
+  const shortlist = matcher.rank(coarse.map(c => c.q), null, 10);
   if (!shortlist.length) return null;
+  // Refine around the scale that matched best.
+  const best = coarse.find(c => c.q === shortlist[0].query) || coarse[2];
   const rows = matcher.rowsFor(shortlist.map(entry => entry.code));
   const fine = [];
-  for (const rot of rotations) {
-    for (const s of FINE_SCALES) for (const dx of FINE_SHIFTS) for (const dy of FINE_SHIFTS) {
-      fine.push(describe(img, ...rect(s, dx, dy), rot));
+  for (const rot of [0, 180]) {
+    for (const step of FINE_STEPS) for (const dx of FINE_SHIFTS) for (const dy of FINE_SHIFTS) {
+      fine.push(describe(img, ...rect(best.s * step, dx, dy), rot));
     }
   }
   const ranked = matcher.rank(fine, rows, 10);
   // Merge coarse scores of cards outside the refined set so the margin stays honest.
   const merged = new Map(shortlist.map(entry => [entry.code, entry]));
   for (const entry of ranked) merged.set(entry.code, entry);
-  return matcher.decide([...merged.values()].sort((a, b) => b.score - a.score));
+  const decision = matcher.decide([...merged.values()].sort((a, b) => b.score - a.score));
+  if (decision) decision.scale = best.s;
+  return decision;
+}
+
+// Is there a card in the frame at all? Dark or flat (empty mat) frames say no.
+export function presence(img, guide) {
+  const n = 24, m = 32;
+  const lum = new Float32Array(n * m);
+  const px = [0, 0, 0];
+  for (let y = 0; y < m; y++) {
+    for (let x = 0; x < n; x++) {
+      sample(img, guide.x + (x + 0.5) / n * guide.w, guide.y + (y + 0.5) / m * guide.h, px);
+      lum[y * n + x] = (px[0] + px[1] + px[2]) / 3;
+    }
+  }
+  let mean = 0;
+  for (const v of lum) mean += v;
+  mean /= lum.length;
+  let variance = 0, edges = 0;
+  for (let i = 0; i < lum.length; i++) {
+    variance += (lum[i] - mean) ** 2;
+    if (i % n) edges += Math.abs(lum[i] - lum[i - 1]);
+    if (i >= n) edges += Math.abs(lum[i] - lum[i - n]);
+  }
+  const std = Math.sqrt(variance / lum.length);
+  edges /= lum.length * 2;
+  return {mean, std, edges, present: mean >= 28 && std >= 16 && edges >= 5};
 }
 
 /* ---------- foil estimate (experimental) ---------- */

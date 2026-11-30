@@ -1,0 +1,36 @@
+// Deckbuilder: tournament decks vs collection, saving, own deck from a pasted list.
+import {createRequire} from 'node:module';
+const require = createRequire('/opt/npm-tools/node_modules/');
+const {chromium} = require('playwright');
+const URL_ = 'http://localhost:8080/kp-scan/';
+const b = await chromium.launch({executablePath: '/usr/bin/google-chrome'});
+const p = await b.newPage({viewport: {width: 390, height: 844}, deviceScaleFactor: 2, isMobile: true, hasTouch: true});
+const errs = []; p.on('pageerror', e => errs.push(e.message));
+await p.route(/dotgg/, r => r.abort());
+await p.goto(URL_ + 'decks.html');
+await p.waitForSelector('#event-decks .deck');
+const deck0 = await p.evaluate(async () => (await (await fetch('data/decks.json')).json()).decks[0]);
+// own the first deck completely
+await p.evaluate(async cards => { const s = await import('./store.js'); await s.applyOps(cards.map(([code, n]) => ({code, finish: 'normal', delta: n}))); }, deck0.cards);
+await p.reload();
+await p.waitForSelector('#event-decks .deck');
+console.log('meta:', await p.textContent('#events-meta'));
+console.log('top deck:', await p.textContent('#event-decks .deck .deck-percent'), '|', (await p.textContent('#event-decks .deck .deck-meta')).trim());
+await p.click('#event-decks .deck:nth-child(2) [data-action="toggle"]');
+await p.screenshot({path: '/tmp/d1.png'});
+await p.click('#event-decks .deck:nth-child(2) [data-action="save"]');
+await p.click('#tab-mine');
+await p.fill('#new-deck [name="name"]', 'Teszt');
+await p.fill('#new-deck [name="source"]', `3 ${await p.evaluate(() => 'Nope Card')}\n2x SYN-005\nSYN-006 x1`);
+await p.click('#new-deck button[type="submit"]');
+await p.waitForTimeout(300);
+console.log('error line:', await p.textContent('#new-deck-error'));
+console.log('my decks:', await p.$$eval('#my-decks .deck .deck-title strong', s => s.map(x => x.textContent)));
+await p.click('#my-decks .deck:first-child [data-action="add"]');
+await p.fill('#add-card-search', 'SYN-007');
+await p.click('#add-card-list [data-add]');
+await p.waitForTimeout(200);
+console.log('after add:', await p.textContent('#my-decks .deck:first-child .deck-meta'));
+await p.screenshot({path: '/tmp/d2.png'});
+console.log('errors', errs);
+await b.close();

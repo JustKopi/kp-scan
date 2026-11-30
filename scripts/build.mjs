@@ -8,6 +8,7 @@ import {existsSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import sharp from 'sharp';
 import {DESCRIPTOR_VERSION, DIM, Matcher, referenceEntries} from '../public/scan/core.js';
+import {loadDecks} from './decks.mjs';
 
 const OUT = '_site';
 const CACHE = process.env.IMAGE_CACHE || '.cache/images';
@@ -176,7 +177,21 @@ async function buildIndex(catalog) {
 const started = Date.now();
 const catalog = await loadCatalog();
 log(`catalogue: ${catalog.cards.length} cards`);
-const [prices, index] = await Promise.all([loadPrices(catalog), buildIndex(catalog)]);
+async function decksOrPrevious(catalog) {
+  if (SOURCE_DIR) {
+    return existsSync(SOURCE_DIR + '/decks.json') ? JSON.parse(await readFile(SOURCE_DIR + '/decks.json', 'utf8')) : {decks: [], events: []};
+  }
+  try {
+    const result = await loadDecks(catalog);
+    if (result.decks.length) return result;
+    throw new Error('no decks found');
+  } catch (error) {
+    log('decks unavailable:', error.message);
+    if (PREVIOUS_SITE) { try { return await fetchRetry(PREVIOUS_SITE + 'data/decks.json', {tries: 2}); } catch {} }
+    return {fetchedAt: null, events: [], decks: []};
+  }
+}
+const [prices, index, decks] = await Promise.all([loadPrices(catalog), buildIndex(catalog), decksOrPrevious(catalog)]);
 log(`prices: ${Object.keys(prices.prices).length} cards · index: ${index.meta.codes.length} images, ${index.meta.failed.length} failed, ${Object.keys(index.meta.groups).length} look-alike groups`);
 
 await rm(OUT, {recursive: true, force: true});
@@ -184,6 +199,7 @@ await cp('public', OUT, {recursive: true});
 await mkdir(OUT + '/data', {recursive: true});
 await writeFile(OUT + '/data/catalog.json', JSON.stringify(catalog));
 await writeFile(OUT + '/data/prices.json', JSON.stringify(prices));
+await writeFile(OUT + '/data/decks.json', JSON.stringify(decks));
 await writeFile(OUT + '/data/index.json', JSON.stringify(index.meta));
 await writeFile(OUT + '/data/index.bin', index.bin);
 await writeFile(OUT + '/.nojekyll', '');

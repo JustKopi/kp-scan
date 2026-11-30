@@ -754,3 +754,8 @@ footer details[open] > :not(summary) { animation: reveal-footer .24s ease-out bo
   .copy-row output { min-width: 1.6em; font-size: 17px; }
   .copy-row button { min-width: 38px; min-height: 38px; font-size: 18px; border-radius: 12px; }
 }
+
+.scan-time { color: var(--muted); font-size: 12px; }
+.scan-times { font-size: 13px !important; color: var(--muted) !important; line-height: 1.5 !important; }
+.scan-times b { color: var(--ink); font-weight: 650; }
+@media (max-width: 640px) { .tile .scan-time { font-size: 10px; } }

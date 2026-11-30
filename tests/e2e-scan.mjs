@@ -13,7 +13,7 @@ const page = await browser.newPage({viewport: {width: 390, height: 844}, deviceS
 const logs = [];
 page.on('console', m => logs.push(m.type() + ': ' + m.text()));
 page.on('pageerror', e => logs.push('pageerror: ' + e.message));
-await page.addInitScript(() => (localStorage.setItem('kopi-scan-settings', JSON.stringify({debug: true})), localStorage.setItem('kopi-scan-help-seen', '1')));
+await page.addInitScript(() => (localStorage.setItem('kopi-scan-settings', JSON.stringify({debug: true, delay: 0, version: 2})), localStorage.setItem('kopi-scan-help-seen', '1')));
 await page.goto(BASE + '/scan.html');
 let t = Date.now();
 await page.waitForFunction(() => !document.getElementById('start-button').disabled, null, {timeout: 240000});

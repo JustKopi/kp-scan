@@ -22,9 +22,13 @@
 - **Telefonon:** alsó menüsor (Gyűjtemény / Szkenner / Szettek / Profil), kompakt fejléc, háromoszlopos rács gyors −/+ gombokkal, a szűrők egy „Szűrők” gomb mögött.
 - **Alapprofilok:** Minotauruszx (az eredeti gyűjtemény) és Kopi (üresen indul).
 
+- **Deckek** (`decks.html`): a RiftAtlas friss versenydeckjei (naponta frissítve) és a saját deckjeid, összevetve az aktív profil gyűjteményével: hány % van meg, mi hiányzik, mennyibe kerülne befejezni. Saját deck létrehozható RiftAtlas linkből/kódból, listából („3 Blade Twirler”), vagy kézzel. Ugyanazon lap bármelyik nyomata (promó, alternatív kép, másik szett) beszámít.
+
 ## Szkenner
 
-- **Egyesével (alapértelmezett):** tartsd a lapot a keretbe. Pittyen, és a lap már bent is van. Ugyanazt a lapot újra beolvassa, ha közben kivetted a keretből.
+- **Egyesével (alapértelmezett):** tartsd a lapot a keretbe. Pittyen, és a lap már bent is van; alul 3 másodpercig egy kis kártya mutatja, mit vett fel („✕ Nem ez” / „Tovább”). Ugyanazt a lapot újra beolvassa, ha közben kivetted a keretből.
+- Sötét vagy üres képen nem ismer fel semmit. Ha a kép alapján nem dönt, kiolvassa a lap kódját, majd a nevét, és a teljes katalógusban keres.
+- **Szünet** gomb a kamerakép alján; a többi beállítás a „⋯” menüben.
 - **Több lap:** fotó az asztalra kirakott lapokról. Minden lapot számozott keret jelöl: zöld = felismerve, sárga = nem biztos (koppints a helyesre), piros = nem ismerte fel (szkenneld külön). Ehhez az OpenCV.js a jsDelivr CDN-ről töltődik be.
 - **Foil:** Auto / Normál / Foil. Az Auto kísérleti, de minden beolvasott lapnál egy koppintással javítható.
 - Van visszavonás, változatcsere (promó ↔ alap) és kézi keresés.

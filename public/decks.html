@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090e25">
+<title>Riftbound · Deckek</title>
+<link rel="stylesheet" href="scan.css">
+<link rel="stylesheet" href="decks.css">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/app/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Riftbound">
+</head>
+<body>
+<header class="bar">
+  <a class="back desktop-only" href="./" data-t="back">← Gyűjtemény</a>
+  <button type="button" id="profile-button"></button>
+  <div class="modes" role="tablist">
+    <button type="button" role="tab" id="tab-events" aria-selected="true" data-t="tabEvents">Versenydeckek</button>
+    <button type="button" role="tab" id="tab-mine" aria-selected="false" data-t="tabMine">Saját deckek</button>
+  </div>
+  <button type="button" class="icon" id="lang" aria-label="Language">HU</button>
+</header>
+
+<main>
+  <section id="events-view">
+    <div class="deck-tools">
+      <input type="search" id="deck-search" autocomplete="off" data-tp="searchDecks" placeholder="Legenda, játékos vagy verseny…">
+      <select id="deck-sort" aria-label="Rendezés">
+        <option value="closest" data-t="sortClosest">Legközelebb hozzám</option>
+        <option value="recent" data-t="sortRecent">Legfrissebb verseny</option>
+        <option value="cost" data-t="sortCost">Legolcsóbb befejezni</option>
+      </select>
+      <label class="check"><input type="checkbox" id="only-complete"> <span data-t="onlyComplete">Csak ami teljesen összejön</span></label>
+    </div>
+    <p class="small" id="events-meta"></p>
+    <ol class="deck-list" id="event-decks"></ol>
+  </section>
+
+  <section id="mine-view" hidden>
+    <form class="new-deck" id="new-deck">
+      <h2 data-t="newDeck">Új deck</h2>
+      <input name="name" maxlength="60" data-tp="deckName" placeholder="Deck neve">
+      <textarea name="source" rows="4" data-tp="deckSource" placeholder="Illeszd be a RiftAtlas deck linkjét vagy kódját, vagy egy listát (pl. „3 Blade Twirler”). Üresen hagyva üres decket kezdesz."></textarea>
+      <button type="submit" class="primary" data-t="createDeck">Deck létrehozása</button>
+      <p class="small error" id="new-deck-error" role="alert"></p>
+    </form>
+    <ol class="deck-list" id="my-decks"></ol>
+    <p class="empty" id="my-empty" data-t="myEmpty">Még nincs saját decked. Hozz létre egyet, vagy egy versenydecknél nyomd meg a „Mentés” gombot.</p>
+  </section>
+</main>
+
+<dialog id="add-card-dialog">
+  <form method="dialog" class="dialog-head"><h2 data-t="addCard">Lap hozzáadása a deckhez</h2><button class="icon" aria-label="Bezárás">×</button></form>
+  <input type="search" id="add-card-search" autocomplete="off" data-tp="searchPlaceholder" placeholder="Név vagy kód…">
+  <ol id="add-card-list" class="search-list"></ol>
+</dialog>
+
+<script type="module" src="decks.js"></script>
+</body>
+</html>

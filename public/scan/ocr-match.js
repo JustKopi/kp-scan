@@ -53,3 +53,62 @@ export function textCanDecide(decision, window = 0.1) {
     return p && (p.set !== top.set || p.number !== top.number || p.prefix !== top.prefix);
   });
 }
+
+/* ---------- whole-catalogue lookup (when the picture alone gets nowhere) ---------- */
+
+function similarity(a, b) {
+  if (a === b) return 1;
+  const m = a.length, n = b.length;
+  if (!m || !n) return 0;
+  let prev = Array.from({length: n + 1}, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const row = [i];
+    for (let j = 1; j <= n; j++) {
+      row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = row;
+  }
+  return 1 - prev[n] / Math.max(m, n);
+}
+
+const nameKey = name => String(name).toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+
+// Best catalogue name found inside the OCR text (compares word windows of the same length).
+export function matchName(text, cards, {min = 0.8} = {}) {
+  const words = nameKey(text).split(' ').filter(Boolean);
+  if (!words.length) return null;
+  const byName = new Map();
+  for (const card of cards) {
+    const key = nameKey(card.name);
+    if (key.length >= 4) (byName.get(key) || byName.set(key, []).get(key)).push(card.code);
+  }
+  let best = null, second = 0;
+  for (const [key, codes] of byName) {
+    const size = key.split(' ').length;
+    let score = 0;
+    for (let i = 0; i + size <= words.length; i++) score = Math.max(score, similarity(words.slice(i, i + size).join(' '), key));
+    // Long names may be split over two OCR lines; also try the main part before " - ".
+    const head = key.split(' - ')[0];
+    if (head !== key && head.length >= 5) {
+      const hs = head.split(' ').length;
+      for (let i = 0; i + hs <= words.length; i++) score = Math.max(score, similarity(words.slice(i, i + hs).join(' '), head) - 0.05);
+    }
+    if (!best || score > best.score) { if (best) second = Math.max(second, best.score); best = {name: key, codes, score}; }
+    else second = Math.max(second, score);
+  }
+  if (!best || best.score < min || best.score - second < 0.08) return null;
+  return best;
+}
+
+// Codes printed in the collector line, looked up in the whole catalogue.
+export function matchCollector(text, cards) {
+  const t = clean(text);
+  const hits = new Set();
+  for (const m of t.matchAll(/\b([A-Z]{3})\s*[-·.\s]?\s*([A-Z]?)(\d{1,3})\b/g)) {
+    for (const card of cards) {
+      const p = codeParts(card.code);
+      if (p && p.set === m[1] && p.number === Number(m[3]) && (!p.prefix || p.prefix === m[2])) hits.add(card.code);
+    }
+  }
+  return [...hits];
+}

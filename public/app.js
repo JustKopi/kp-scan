@@ -241,6 +241,7 @@ function render() {
     value: (a, b) => (val(b) ?? -1) - (val(a) ?? -1),
     price: (a, b) => Math.max(b.normalPrice || 0, b.foilPrice || 0) - Math.max(a.normalPrice || 0, a.foilPrice || 0),
     code: (a, b) => a.code.localeCompare(b.code, undefined, {numeric: true}),
+    recent: (a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0),
   };
   matches.sort(order[sort] || order.code);
   const matchedQuantity = matches.reduce((sum, card) => sum + quantity(card), 0);
@@ -295,6 +296,7 @@ function listCard(card) {
         <strong>${title}</strong>
         <small>${esc(card.code)} · ${esc(card.rarity)}</small>
         <small>${esc(cardClassification(card))}</small>
+        ${card.updatedAt ? `<small class="scan-time">🕒 ${esc(when(card.updatedAt))}</small>` : ''}
       </span>
     </button>
     <dl class="row-stats">
@@ -397,6 +399,15 @@ for (const [id, defaultValue] of [['domain', ''], ['type', ''], ['finish', 'all'
   });
 }
 
+// Scan / change time: "2026. 11. 30. 14:42" (short: "11. 30. 14:42").
+function when(value, short = false) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleString(language === 'hu' ? 'hu-HU' : 'en-GB', {
+    ...(short ? {} : {year: 'numeric'}), month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+  });
+}
+
 function galleryCard(card) {
   const domain = card.domain[0]?.toLowerCase();
   const color = coloredDomains.has(domain) ? domain : 'neutral';
@@ -407,6 +418,7 @@ function galleryCard(card) {
     <span class="info">
       <span class="tile-title">${rune}<strong>${esc(card.name)}</strong></span>
       <small>${esc(card.code)} · ${esc(card.rarity)}</small>
+      ${card.updatedAt ? `<small class="scan-time">🕒 ${esc(when(card.updatedAt, true))}</small>` : ''}
       <span class="tile-count">${availableFinishes(card).map(({key, className}) =>
         `<span class="${className}">${card[key]} ${t(key).toLowerCase()}</span>`).join(' · ')}</span>
       <span class="tile-prices"><small>${availableFinishes(card).map(({key}) =>
@@ -438,6 +450,7 @@ function showCardDetail(card) {
         <h2 id="card-title">${title}</h2>
         <p>${esc(cardClassification(card))}</p>
         ${card.text ? '<p class="card-rules">' + cardText(card.text) + '</p>' : ''}
+        ${card.updatedAt || card.addedAt ? `<p class="scan-times">${card.addedAt ? `${t('addedAt')}: <b>${esc(when(card.addedAt))}</b>` : ''}${card.addedAt && card.updatedAt ? '<br>' : ''}${card.updatedAt ? `${t('updatedAt')}: <b>${esc(when(card.updatedAt))}</b>` : ''}</p>` : ''}
         <button class="button zoom-trigger" type="button">${expandIcon} ${t('fullScreen')}</button>
         ${canEdit ? copyEditor(card) : ''}
         <p>${availableFinishes(card).map(({key}) =>

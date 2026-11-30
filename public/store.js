@@ -133,7 +133,7 @@ export async function loadCollection() {
       info = seed.cards.find(card => codeKey(card.code) === codeKey(code)) || {code, name: code, type: '', domain: [], rarity: '', text: '', image: ''};
     }
     cards.push({...info, id: info.code, normal: counts.normal || 0, foil: counts.foil || 0,
-      updatedAt: counts.updatedAt, normalPrice: null, foilPrice: null});
+      updatedAt: counts.updatedAt, addedAt: counts.addedAt || null, normalPrice: null, foilPrice: null});
   }
   return {cards, catalog, updatedAt: store.updatedAt};
 }
@@ -147,9 +147,12 @@ export async function applyOps(ops, profileId = activeProfile().id) {
   for (const op of ops) {
     const code = canonical.get(codeKey(op.code)) || op.code;
     const entry = store.cards[code] || {normal: 0, foil: 0};
+    const before = (entry.normal || 0) + (entry.foil || 0);
     if (op.set) Object.assign(entry, op.set);
     else entry[op.finish] = Math.max(0, (entry[op.finish] || 0) + op.delta);
     entry.updatedAt = now;
+    // First time this card enters the collection (kept if it is later removed and re-added).
+    if (!entry.addedAt && before === 0 && entry.normal + entry.foil > 0) entry.addedAt = now;
     store.cards[code] = entry;
   }
   writeStore(store, profileId);
@@ -241,4 +244,14 @@ export function toggleWish(code) {
   if (index >= 0) list.splice(index, 1); else list.push(code);
   localStorage.setItem(wishKey(activeProfile().id), JSON.stringify(list));
   return index < 0;
+}
+
+/* ---------- own decks (per profile) ---------- */
+const decksKey = id => 'kopi-decks-v1' + suffix(id);
+export function savedDecks() {
+  try { const list = JSON.parse(localStorage.getItem(decksKey(activeProfile().id)) || '[]'); return Array.isArray(list) ? list : []; }
+  catch { return []; }
+}
+export function saveDecks(list) {
+  localStorage.setItem(decksKey(activeProfile().id), JSON.stringify(list));
 }

@@ -9,7 +9,7 @@
 </head>
 <body>
 <header class="bar">
-  <a class="back" href="./" data-t="back">← Gyűjtemény</a>
+  <button type="button" id="profile-button"></button>
   <div class="modes" role="tablist">
     <button type="button" role="tab" id="mode-single" aria-selected="true" data-t="modeSingle">Egyesével</button>
     <button type="button" role="tab" id="mode-multi" aria-selected="false" data-t="modeMulti">Több lap</button>
@@ -23,17 +23,34 @@
     <div class="guide" id="guide" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
     <p class="hint" id="hint" role="status"></p>
     <div class="flash" id="flash" hidden></div>
-    <div class="confirm" id="confirm" hidden>
+    <button type="button" class="paused" id="paused" hidden><span>▶</span><b data-t="pausedText">Szünet – koppints a folytatáshoz</b></button>
+    <div class="confirm" id="confirm" hidden role="status">
       <img id="confirm-image" alt="">
       <div class="confirm-text"><strong id="confirm-name"></strong><small id="confirm-meta"></small></div>
       <div class="confirm-actions">
-        <button type="button" id="confirm-undo" data-t="notThis">✕ Nem ez – visszavonás</button>
+        <button type="button" id="confirm-undo" data-t="notThis">✕ Nem ez</button>
         <button type="button" class="primary" id="confirm-next" data-t="next">Tovább</button>
       </div>
       <div class="confirm-timer"><span id="confirm-bar"></span></div>
     </div>
     <div class="multi-view" id="multi-view" hidden>
       <canvas id="photo"></canvas>
+    </div>
+    <!-- controls sit on the camera view so nothing needs scrolling -->
+    <div class="stage-controls">
+      <button type="button" class="icon round" id="pause" aria-pressed="false" aria-label="Szünet">⏸</button>
+      <div class="segmented" id="finish-mode" role="radiogroup" aria-label="Foil">
+        <button type="button" data-value="auto" aria-checked="true" role="radio" data-t="finishAuto">Auto</button>
+        <button type="button" data-value="normal" aria-checked="false" role="radio" data-t="finishNormal">Normál</button>
+        <button type="button" data-value="foil" aria-checked="false" role="radio" class="foil" data-t="finishFoil">Foil</button>
+      </div>
+      <button type="button" class="icon round" id="torch" hidden aria-label="Vaku">🔦</button>
+      <button type="button" class="icon round" id="more-button" aria-label="Továbbiak" aria-expanded="false">⋯</button>
+      <div class="more-menu" id="more-menu" hidden>
+        <button type="button" id="search-button"><span>🔍</span> <span data-t="searchShort">Kézi hozzáadás</span></button>
+        <button type="button" id="help-button"><span>?</span> <span data-t="helpShort">Tippek</span></button>
+        <button type="button" id="settings-button"><span>⚙</span> <span data-t="settings">Beállítások</span></button>
+      </div>
     </div>
     <div class="start" id="start">
       <h1 data-t="title">Kártyaszkenner</h1>
@@ -44,22 +61,7 @@
     </div>
   </section>
 
-  <div class="profile-line"><span data-t="scanningFor">Ide szkennelsz:</span> <button type="button" id="profile-button"></button></div>
-  <section class="controls">
-    <div class="segmented" id="finish-mode" role="radiogroup" aria-label="Foil">
-      <button type="button" data-value="auto" aria-checked="true" role="radio" data-t="finishAuto">Auto</button>
-      <button type="button" data-value="normal" aria-checked="false" role="radio" data-t="finishNormal">Normál</button>
-      <button type="button" data-value="foil" aria-checked="false" role="radio" class="foil" data-t="finishFoil">Foil</button>
-    </div>
-    <div class="tools">
-      <button type="button" class="icon" id="torch" hidden aria-label="Vaku">🔦</button>
-      <button type="button" class="icon" id="search-button" aria-label="Keresés">🔍</button>
-      <button type="button" class="icon" id="help-button" aria-label="Tippek">?</button>
-      <button type="button" class="icon" id="settings-button" aria-label="Beállítások">⚙</button>
-    </div>
-  </section>
-
-  <section class="multi-actions" id="multi-actions" hidden>
+<section class="multi-actions" id="multi-actions" hidden>
     <button type="button" class="primary" id="capture" data-t="capture">Fotó készítése</button>
     <label class="button"><input type="file" id="photo-file" accept="image/*" capture="environment" hidden><span data-t="pickPhoto">Fotó feltöltése</span></label>
     <p class="small" data-t="multiTip">Tedd a lapokat egymástól kicsit távolabb, egyszínű, a lapoktól elütő háttérre.</p>

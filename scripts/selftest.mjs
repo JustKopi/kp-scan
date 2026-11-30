@@ -25,7 +25,7 @@ const matcher = new Matcher(meta.codes.map((code, i) => ({code, d: new Int8Array
 const VW = 540, VH = 960, GW = 454, GH = 634, MARGIN_CROP = 0.12, CROP_W = 150;
 
 async function frame(bytes, landscape) {
-  const scale = between(0.92, 1.08);
+  const scale = between(0.7, 1.08); // real users hold cards smaller than the guide
   const w = Math.round(GW * scale), h = Math.round(GH * scale);
   let card = sharp(bytes).flatten({background: '#000'});
   if (landscape) card = card.rotate(between(0, 1) < 0.5 ? 90 : 270);

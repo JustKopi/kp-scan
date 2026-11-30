@@ -16,19 +16,16 @@ export function loadOcr() {
       });
     }
     const worker = await globalThis.Tesseract.createWorker('eng');
-    await worker.setParameters({
-      tessedit_pageseg_mode: '6', // a uniform block of text
-      tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/-•· ',
-    });
     return {worker};
   })().catch(error => { ready = null; failedAt = Date.now(); throw error; });
   return ready;
 }
 
-// The bottom strip of the card in the guide frame, enlarged and contrast-boosted.
-export function collectorStrip(video, guide) {
-  const y0 = guide.y + guide.h * 0.9, y1 = Math.min(video.videoHeight, guide.y + guide.h * 1.03);
-  const x0 = Math.max(0, guide.x - guide.w * 0.02), x1 = Math.min(video.videoWidth, guide.x + guide.w * 1.02);
+// A horizontal strip of the card (fractions of the card height), enlarged and contrast-boosted.
+// `card` is the card rectangle in video pixels.
+export function cardStrip(video, card, from, to) {
+  const y0 = Math.max(0, card.y + card.h * from), y1 = Math.min(video.videoHeight, card.y + card.h * to);
+  const x0 = Math.max(0, card.x - card.w * 0.02), x1 = Math.min(video.videoWidth, card.x + card.w * 1.02);
   const canvas = document.createElement('canvas');
   canvas.width = 1200;
   canvas.height = Math.max(40, Math.round((y1 - y0) / (x1 - x0) * 1200));
@@ -37,9 +34,17 @@ export function collectorStrip(video, guide) {
   context.drawImage(video, x0, y0, x1 - x0, y1 - y0, 0, 0, canvas.width, canvas.height);
   return canvas;
 }
+export const collectorStrip = (video, card) => cardStrip(video, card, 0.9, 1.03);
+// Name and type line: under the art on units/spells/gear (about 52-68% of the height).
+export const nameStrip = (video, card) => cardStrip(video, card, 0.5, 0.7);
 
-export async function readText(canvas) {
+const CODE_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/-•· ';
+export async function readText(canvas, {kind = 'code'} = {}) {
   const {worker} = await loadOcr();
+  await worker.setParameters({
+    tessedit_pageseg_mode: kind === 'code' ? '6' : '11',
+    tessedit_char_whitelist: kind === 'code' ? CODE_CHARS : '',
+  });
   const {data} = await worker.recognize(canvas);
   return data.text || '';
 }

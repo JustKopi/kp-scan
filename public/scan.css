@@ -193,3 +193,42 @@ dialog::backdrop { background: #02041099; backdrop-filter: blur(3px); }
 @media (max-width: 640px) {
   .stage { height: min(60dvh, 640px); }
 }
+
+/* ---------- v3 layout: controls on the camera, compact confirmation ---------- */
+.bar #profile-button { flex: 0 1 auto; min-width: 0; }
+.modes { margin-inline: auto; }
+.hint { bottom: auto; top: 10px; z-index: 2; }
+.stage-controls {
+  position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 4; display: flex; align-items: center; gap: 6px;
+}
+.stage-controls .segmented { margin-inline: auto; background: #000a; backdrop-filter: blur(6px); }
+.stage-controls .segmented button { min-height: 38px; padding-inline: 11px; font-size: 14px; }
+.icon.round { width: 44px; height: 44px; min-width: 44px; padding: 0; border-radius: 50%; background: #000a; backdrop-filter: blur(6px); }
+#pause[aria-pressed="true"] { background: var(--cyan); color: #0b1030; }
+.more-menu { position: absolute; right: 0; bottom: 52px; display: grid; gap: 4px; padding: 6px; border-radius: 16px; background: #0c1230f2; box-shadow: 0 10px 30px #000a; }
+.more-menu button { display: flex; gap: 10px; align-items: center; justify-content: flex-start; background: transparent; white-space: nowrap; }
+.paused { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; gap: 10px; justify-items: center; border-radius: 0; background: #090e25cc; }
+.paused span { display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; font-size: 34px; color: #0b1030; background: linear-gradient(135deg, #63c9ef, #a98bff); }
+.paused b { font-weight: 650; }
+
+/* compact confirmation: a card-sized strip above the controls, camera stays visible */
+.confirm {
+  inset: auto 8px 60px 8px; grid-template-rows: none; grid-template-columns: 52px 1fr; gap: 6px 10px; justify-items: stretch; align-items: center;
+  padding: 8px 10px 10px; border-radius: 16px; background: #0b1130e0; backdrop-filter: blur(8px); box-shadow: 0 8px 26px #000a;
+}
+.confirm img { grid-row: 1 / span 2; height: auto; width: 52px; max-width: none; aspect-ratio: 744 / 1039; border-radius: 5px; box-shadow: none; }
+.confirm.foil img { box-shadow: 0 0 0 2px #caa4ff; }
+.confirm-text { text-align: left; min-width: 0; }
+.confirm-text strong { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.confirm-text small { font-size: 12.5px; }
+.confirm-actions { grid-column: 2; }
+.confirm-actions button { min-height: 36px; padding: 4px 10px; font-size: 14px; }
+.confirm-timer { grid-column: 1 / -1; height: 3px; }
+
+@media (max-width: 640px) {
+  .bar { gap: 6px; padding-inline: 8px; }
+  .modes button { padding-inline: 9px; font-size: 14px; }
+  main { padding-inline: 6px; }
+  .stage { height: calc(100dvh - 205px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); min-height: 330px; margin-top: 4px; }
+  .session { margin-top: 8px; }
+}
