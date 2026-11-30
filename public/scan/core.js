@@ -132,6 +132,14 @@ export function referenceEntries(code, img) {
 
 /* ---------- matcher ---------- */
 
+// "VEN-002-P" → "VEN-002", "OGN-066a" → "OGN-066"; basic runes share one family across sets.
+export function familyKey(code) {
+  const upper = String(code).toUpperCase();
+  const rune = upper.match(/^[A-Z0-9]+-(R\d+)/);
+  if (rune) return 'RUNE-' + rune[1];
+  return upper.match(/^[A-Z0-9]+-[A-Z]*\d+/)?.[0] || upper;
+}
+
 export class Matcher {
   constructor(entries, groups = null) {
     const usable = entries.filter(entry => entry.d.length === DIM);
@@ -147,6 +155,14 @@ export class Matcher {
     });
     this.groups = groups ? new Map(Object.entries(groups).map(([code, list]) => [code, new Set(list)]))
       : new Map();
+    // Printings of the same card (promo stamps, alt arts) and basic runes across sets look
+    // almost the same, so they are offered as one-tap alternatives instead of competing.
+    this.families = new Map();
+    for (const code of new Set(this.codes)) {
+      const key = familyKey(code);
+      if (!this.families.has(key)) this.families.set(key, []);
+      this.families.get(key).push(code);
+    }
   }
 
   score(query, row) {
@@ -215,11 +231,16 @@ export class Matcher {
   decide(ranked) {
     if (!ranked.length) return null;
     const top = ranked[0];
-    const alikes = this.groups.get(top.code) || new Set();
-    const rival = ranked.find(entry => entry.code !== top.code && !alikes.has(entry.code));
+    const family = familyKey(top.code);
+    const related = new Set([...(this.groups.get(top.code) || []), ...(this.families.get(family) || [])]);
+    related.delete(top.code);
+    const rival = ranked.find(entry => entry.code !== top.code && !related.has(entry.code));
+    // Offer the related printings that came close; they are one tap away in the scan list.
+    const variants = ranked.filter(entry => related.has(entry.code) && entry.score >= top.score - 0.1)
+      .map(entry => entry.code).slice(0, 6);
     return {
       code: top.code, score: top.score, margin: top.score - (rival?.score ?? 0),
-      rival: rival?.code ?? null, variants: [...alikes], query: top.query, row: top.row,
+      rival: rival?.code ?? null, variants, query: top.query, row: top.row,
     };
   }
 }
