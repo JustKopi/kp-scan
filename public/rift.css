@@ -628,3 +628,4 @@ footer details[open] > :not(summary) { animation: reveal-footer .24s ease-out bo
   .brand strong { font-size: 23px; }
   .brand small { font-size: 8.5px; }
 }
+.masthead { padding-top: calc(8px + env(safe-area-inset-top)); }
