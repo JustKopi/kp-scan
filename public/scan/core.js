@@ -338,42 +338,71 @@ export function foilSignal(matcher, row, queries) {
 
 /* ---------- scan session state machine ---------- */
 // Emits a card after it is seen confidently in `confirmFrames` consecutive frames, then
-// waits until the card leaves the frame before the same card can count again.
+// stays locked on it until the card really leaves the frame: `releaseFrames` frames in a row
+// with nothing in the guide. A blurred or weak frame while the card is still held does not
+// release the lock, so the same card is not read twice. A different card held in without an
+// empty frame in between counts after `swapFrames` confident frames in a row. After an undo or
+// a text-based read the lock is "any card" (`hold`), and only an empty frame releases it.
 export class ScanTracker {
-  constructor({threshold = 0.6, margin = 0.07, confirmFrames = 2, releaseFrames = 3} = {}) {
-    Object.assign(this, {threshold, margin, confirmFrames, releaseFrames});
+  constructor({threshold = 0.6, margin = 0.07, confirmFrames = 2, releaseFrames = 3, swapFrames = 4} = {}) {
+    Object.assign(this, {threshold, margin, confirmFrames, releaseFrames, swapFrames});
     this.candidate = null;
     this.streak = 0;
     this.locked = null;
+    this.anyCard = false;
     this.absent = 0;
+    this.other = 0;
     this.queries = [];
   }
 
-  // While the app is paused (confirmation on screen) only watch for the card leaving,
-  // so a second copy of the same card swapped in during the pause still counts.
-  observe(decision) {
-    if (!this.locked) return;
-    const same = decision && decision.score >= this.threshold - 0.12
-      && (decision.code === this.locked || decision.variants.includes(this.locked));
-    if (same) { this.absent = 0; return; }
-    if (++this.absent >= this.releaseFrames) { this.locked = null; this.absent = 0; }
+  release() {
+    this.locked = null;
+    this.anyCard = false;
+    this.absent = 0;
+    this.other = 0;
   }
 
-  push(decision) {
-    const confident = decision && decision.score >= this.threshold && decision.margin >= this.margin;
-    const sameAsLocked = decision && this.locked
-      && (decision.code === this.locked || decision.variants.includes(this.locked));
-    if (this.locked) {
-      if (confident && !sameAsLocked) {
-        this.locked = null;
-      } else if (!decision || decision.score < this.threshold - 0.12 || (!sameAsLocked && !confident)) {
-        if (++this.absent >= this.releaseFrames) { this.locked = null; this.absent = 0; }
-        return {state: this.locked ? 'locked' : 'idle'};
-      } else {
-        this.absent = 0;
-        return {state: 'locked', code: this.locked};
-      }
+  // Stay locked until the guide is empty, whatever the picture shows meanwhile.
+  hold(code = this.locked || '*') {
+    this.locked = code;
+    this.anyCard = true;
+    this.absent = 0;
+    this.other = 0;
+    this.candidate = null;
+    this.streak = 0;
+    this.queries = [];
+  }
+
+  // One frame while locked. `present` is false when the guide is empty (no card, too dark).
+  // Returns true when the lock still holds.
+  #stillLocked(decision, present) {
+    if (!present) {
+      this.other = 0;
+      if (++this.absent >= this.releaseFrames) this.release();
+      return Boolean(this.locked);
     }
+    this.absent = 0;
+    if (this.anyCard || !decision) { this.other = 0; return true; }
+    const confident = decision.score >= this.threshold && decision.margin >= this.margin;
+    const same = decision.code === this.locked || decision.variants.includes(this.locked);
+    if (!confident || same) { this.other = 0; return true; }
+    if (++this.other < this.swapFrames) return true;
+    this.release(); // a different card has been held in long enough
+    return false;
+  }
+
+  // While the confirmation is on screen only follow the lock (nothing is emitted), so a
+  // second copy of the same card swapped in during the pause still counts afterwards.
+  observe(decision, present = decision != null) {
+    if (this.locked) this.#stillLocked(decision, present);
+  }
+
+  push(decision, present = decision != null) {
+    if (this.locked) {
+      if (this.#stillLocked(decision, present)) return {state: 'locked', code: this.locked};
+      if (!present) return {state: 'idle'};
+    }
+    const confident = decision && decision.score >= this.threshold && decision.margin >= this.margin;
     if (!confident) {
       this.candidate = null; this.streak = 0; this.queries = [];
       return {state: decision && decision.score >= this.threshold - 0.12 ? 'seeking' : 'idle', decision};
@@ -383,7 +412,9 @@ export class ScanTracker {
     this.queries.push(decision.query);
     if (this.streak >= this.confirmFrames) {
       this.locked = decision.code;
+      this.anyCard = false;
       this.absent = 0;
+      this.other = 0;
       const queries = this.queries;
       this.candidate = null; this.streak = 0; this.queries = [];
       return {state: 'accepted', decision, queries};

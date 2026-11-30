@@ -254,6 +254,7 @@ function changeItem(item, {code = item.code, finish = item.finish}) {
 
 function undoItem(item) {
   textNext = {rejected: item.code}; // read the code on the next scan
+  tracker.hold(); // not again right away: the next read starts once the card is taken out
   item.recorded = true; // a wrong card says nothing about foil
   enqueue(item.code, item.finish, -1, item.profile);
   session.splice(session.indexOf(item), 1);
@@ -387,7 +388,10 @@ function loop() {
   try {
     if (confirming) {
       const frame = grabGuide();
-      if (frame) tracker.observe(presence(frame.img, frame.guide).present ? matchGuide(matcher, frame.img, frame.guide) : null);
+      if (frame) {
+        const here = presence(frame.img, frame.guide).present;
+        tracker.observe(here ? matchGuide(matcher, frame.img, frame.guide) : null, here);
+      }
     } else {
       processFrame();
     }
@@ -474,7 +478,7 @@ function processFrame() {
   // No card in the frame (dark, empty mat, blur): never guess.
   const here = presence(frame.img, frame.guide);
   if (!here.present) {
-    tracker.push(null);
+    tracker.push(null, false);
     stuckSince = 0;
     $('guide').dataset.state = 'idle';
     setHint(t(here.mean < 28 ? 'tooDark' : 'noCard') + (settings.debug ? ` · ${here.mean.toFixed(0)}/${here.std.toFixed(0)}/${here.edges.toFixed(1)}` : ''));
@@ -485,7 +489,7 @@ function processFrame() {
 }
 
 function handleDecision(frame, decision) {
-  const result = tracker.push(decision);
+  const result = tracker.push(decision, true); // the guide is not empty here
   $('guide').dataset.state = result.state;
   const debug = settings.debug && decision ? ` · ${decision.code} ${decision.score.toFixed(2)}/${decision.margin.toFixed(2)}` : '';
   if (result.state === 'accepted') {
@@ -547,7 +551,7 @@ async function lookupByText(decision, videoGuide) {
   const code = ranked[0]?.code || codes[0];
   const row = matcher.rowsFor([code])[0];
   const signal = row == null ? 0 : foilSignal(matcher, row, [decision.query]);
-  tracker.locked = decision.code; tracker.absent = 0; tracker.candidate = null; tracker.streak = 0;
+  tracker.hold(code); // read from the text: wait until this card is taken out
   stuckSince = 0;
   commitScan(code, {code, variants: codes.filter(c => c !== code), closeVariants: [], candidates: []}, signal, method);
 }
@@ -628,6 +632,7 @@ async function resolveWithText(decision, signal, videoGuide) {
     code = decision.candidates.find(c => c.code !== rejected)?.code || code;
   }
   reading = false;
+  tracker.hold(code); // the picture was not decisive: wait until this card is taken out
   commitScan(code, decision, signal, picked ? 'text' : null);
 }
 
