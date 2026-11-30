@@ -9,7 +9,8 @@ function codeParts(code) {
 }
 
 // candidates: [{code, name}] — returns {code, score, reason} or null when the text decides nothing.
-export function pickByText(text, candidates) {
+// Only a read set + collector number (score ≥ 4) is trusted by default; a lone number is too weak.
+export function pickByText(text, candidates, {minScore = 4} = {}) {
   const t = clean(text);
   if (!t.trim()) return null;
   const pairs = [];        // SET + number, e.g. "OGN 257", "OGN-257"
@@ -33,7 +34,7 @@ export function pickByText(text, candidates) {
     return {code: candidate.code, score, reason: reasons.join('+')};
   }).sort((a, b) => b.score - a.score);
   const [best, second] = scored;
-  if (!best || best.score <= 0) return null;
+  if (!best || best.score < minScore) return null;
   if (second && second.score >= best.score) return null; // the text does not separate them
   return best;
 }
