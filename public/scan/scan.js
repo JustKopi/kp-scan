@@ -31,6 +31,16 @@ const TEXT = {
     cvFailed: 'A többlapos felismerő nem töltött be (OpenCV). Az egyesével szkennelés működik.',
     multiMissing: 'Ha egy lapot nem jelöltem be a képen, azt nem találtam – azt szkenneld egyesével.',
     noMatches: 'Nincs találat',
+    notThis: '✕ Nem ez – visszavonás', next: 'Tovább', confirmDelay: 'Megerősítő kép ideje (mp)', undone: 'Visszavonva',
+    helpTitle: 'Így ismeri fel a legjobban', helpSingle: 'Egyesével', helpMulti: 'Több lap egy fotón',
+    tipFill: 'A lap kitölti a keretet, a négy sarka a keret sarkainál.', tipWhole: 'Az egész lap látszik a szélével együtt, nem takarja ujj.',
+    tipFlat: 'Egyenesen, szemből – ne döntsd meg.', tipLight: 'Egyenletes fény, csillanás nélkül. Tokos lapnál dönts egy picit, amíg eltűnik a tükröződés.',
+    tipHold: 'Tartsd meg egy pillanatra, amíg pittyen, aztán jöhet a következő.',
+    badSmall: 'Túl kicsi / messze', badTilted: 'Ferde, lelóg a keretről', badGlare: 'Csillanás a képen',
+    tipPlain: 'Egyszínű, a lapoktól elütő háttér: világos asztal, fehér lap vagy egy terítő.', tipGap: 'Legalább 1 cm hézag a lapok között, ne érjenek össze, ne fedjék egymást.',
+    tipAbove: 'Fotózz felülről, a telefon legyen párhuzamos az asztallal.', tipCount: 'Egyszerre 4–9 lap a legjobb, hogy elég nagyok legyenek a képen.',
+    tipCheck: 'Utána nézd át a listát: a sárga és piros keretes lapokat javítsd vagy szkenneld egyesével.',
+    badOverlap: 'Egymásra lógnak', badPattern: 'Mintás háttér, összeérnek', badAngle: 'Oldalról fotózva',
   },
   en: {
     back: '← Collection', modeSingle: 'One by one', modeMulti: 'Many cards', title: 'Card scanner',
@@ -56,6 +66,16 @@ const TEXT = {
     cvFailed: 'The multi-card detector (OpenCV) failed to load. One-by-one scanning still works.',
     multiMissing: 'Any card not outlined in the photo was not found – scan it on its own.',
     noMatches: 'No matches',
+    notThis: '✕ Not this – undo', next: 'Next', confirmDelay: 'Confirmation time (s)', undone: 'Undone',
+    helpTitle: 'How to get the best recognition', helpSingle: 'One by one', helpMulti: 'Many cards in one photo',
+    tipFill: 'The card fills the frame, its corners at the frame corners.', tipWhole: 'The whole card is visible including its border, no fingers over it.',
+    tipFlat: 'Straight on – do not tilt it.', tipLight: 'Even light without glare. For sleeved cards tilt slightly until the reflection disappears.',
+    tipHold: 'Hold it for a moment until it beeps, then the next one.',
+    badSmall: 'Too small / far', badTilted: 'Tilted, outside the frame', badGlare: 'Glare on the card',
+    tipPlain: 'Plain background that contrasts with the cards: a light table, white paper or a cloth.', tipGap: 'At least 1 cm between cards; no touching, no overlapping.',
+    tipAbove: 'Shoot from directly above, phone parallel to the table.', tipCount: '4–9 cards per photo works best, so each is large enough.',
+    tipCheck: 'Then check the list: fix the yellow and red ones or scan them one by one.',
+    badOverlap: 'Overlapping', badPattern: 'Patterned background, touching', badAngle: 'Shot from the side',
   },
 };
 let lang = 'hu';
@@ -73,7 +93,7 @@ function applyText() {
 }
 
 /* ---------- settings ---------- */
-const settings = {threshold: 0.55, margin: 0.05, foil: 0.5, sound: true, debug: false, finishMode: 'auto'};
+const settings = {threshold: 0.55, margin: 0.05, foil: 0.5, delay: 1.5, sound: true, debug: false, finishMode: 'auto'};
 try { Object.assign(settings, JSON.parse(localStorage.getItem('kopi-scan-settings') || '{}')); } catch {}
 const saveSettings = () => { try { localStorage.setItem('kopi-scan-settings', JSON.stringify(settings)); } catch {} };
 
@@ -291,7 +311,14 @@ function loop() {
   const next = () => video.requestVideoFrameCallback ? video.requestVideoFrameCallback(loop) : setTimeout(loop, 66);
   if (mode !== 'single' || busy || !matcher || document.hidden) { next(); return; }
   busy = true;
-  try { processFrame(); } finally { busy = false; next(); }
+  try {
+    if (confirming) {
+      const frame = grabGuide();
+      if (frame) tracker.observe(matchGuide(matcher, frame.img, frame.guide));
+    } else {
+      processFrame();
+    }
+  } finally { busy = false; next(); }
 }
 
 function setHint(text) { if ($('hint').textContent !== text) $('hint').textContent = text; }
@@ -309,8 +336,8 @@ function processFrame() {
     const signal = foilSignal(matcher, row, result.queries);
     const {finish, auto} = decideFinish(card, signal);
     addCard(code, {finish, auto, variants, signal});
-    flash(card, finish);
     beep(finish === 'foil' ? 'foil' : 'ok');
+    showConfirm(session[0], card);
     setHint(t('removeCard') + debug);
   } else if (result.state === 'locked') {
     setHint(t('removeCard') + debug);
@@ -320,6 +347,35 @@ function processFrame() {
     setHint(t('holdCard') + debug);
   }
 }
+
+/* ---------- big confirmation: scanning pauses while it shows ---------- */
+let confirming = null;
+function showConfirm(item, card) {
+  if (!(settings.delay > 0)) { flash(card, item.finish); return; }
+  clearTimeout(confirming?.timer);
+  const el = $('confirm');
+  el.classList.toggle('foil', item.finish === 'foil');
+  $('confirm-image').src = card.image;
+  $('confirm-image').alt = card.name;
+  $('confirm-name').textContent = card.name;
+  $('confirm-meta').textContent = `${item.code} · ${card.rarity || ''} · ${t(item.finish)}`.replace(' ·  ·', ' ·');
+  el.hidden = false;
+  const bar = $('confirm-bar');
+  bar.animate?.([{transform: 'scaleX(1)'}, {transform: 'scaleX(0)'}], {duration: settings.delay * 1000, easing: 'linear', fill: 'forwards'});
+  confirming = {item, timer: setTimeout(hideConfirm, settings.delay * 1000)};
+}
+function hideConfirm() {
+  if (!confirming) return;
+  clearTimeout(confirming.timer);
+  confirming = null;
+  $('confirm').hidden = true;
+}
+$('confirm-next').onclick = hideConfirm;
+$('confirm-undo').onclick = () => {
+  const item = confirming?.item;
+  hideConfirm();
+  if (item && session.includes(item)) { undoItem(item); beep('undo'); setHint(t('undone')); }
+};
 
 // Largest card-shaped frame that fits the stage with a little room around it.
 function sizeGuide() {
@@ -537,8 +593,10 @@ function bindRange(id, out, key) {
   };
 }
 $('settings-button').onclick = () => $('settings-dialog').showModal();
+$('help-button').onclick = () => $('help-dialog').showModal();
 bindRange('set-threshold', 'out-threshold', 'threshold');
 bindRange('set-foil', 'out-foil', 'foil');
+bindRange('set-delay', 'out-delay', 'delay');
 $('set-sound').checked = settings.sound;
 $('set-sound').onchange = () => { settings.sound = $('set-sound').checked; saveSettings(); };
 $('set-debug').checked = settings.debug;
@@ -576,6 +634,12 @@ async function boot() {
   }
 }
 $('start-button').onclick = async () => {
+  try {
+    if (!localStorage.getItem('kopi-scan-help-seen')) {
+      localStorage.setItem('kopi-scan-help-seen', '1');
+      $('help-dialog').showModal();
+    }
+  } catch {}
   try { audio ||= new AudioContext(); await audio.resume(); } catch {}
   $('start-button').disabled = true;
   if (!await startCamera()) $('start-button').disabled = false;

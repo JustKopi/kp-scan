@@ -13,7 +13,7 @@ const page = await browser.newPage({viewport: {width: 390, height: 844}, deviceS
 const logs = [];
 page.on('console', m => logs.push(m.type() + ': ' + m.text()));
 page.on('pageerror', e => logs.push('pageerror: ' + e.message));
-await page.addInitScript(() => localStorage.setItem('kopi-scan-settings', JSON.stringify({debug: true})));
+await page.addInitScript(() => (localStorage.setItem('kopi-scan-settings', JSON.stringify({debug: true})), localStorage.setItem('kopi-scan-help-seen', '1')));
 await page.goto(BASE + '/scan.html');
 let t = Date.now();
 await page.waitForFunction(() => !document.getElementById('start-button').disabled, null, {timeout: 240000});
@@ -22,7 +22,7 @@ await page.screenshot({path: '/tmp/scan-start.png'});
 await page.click('#start-button');
 t = Date.now();
 await page.waitForTimeout(video.seconds * 1000 * 0.33);
-await page.screenshot({path: '/tmp/scan-mid.png'});
+await page.screenshot({path: '/tmp/scan-mid.png'}); await page.waitForSelector('#confirm:not([hidden])', {timeout: 8000}).then(() => page.screenshot({path: '/tmp/scan-confirm.png'})).catch(() => console.log('no confirm seen'));
 await page.waitForTimeout(video.seconds * 1000 * 0.67 - 300);
 const scanned = await page.$$eval('#session-list .item', items => items.map(li => li.querySelector('small').textContent.replace(/ · Common/, '') + '|' + li.querySelector('.finish').textContent).reverse());
 await page.screenshot({path: '/tmp/scan-end.png', fullPage: true});

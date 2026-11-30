@@ -317,6 +317,16 @@ export class ScanTracker {
     this.queries = [];
   }
 
+  // While the app is paused (confirmation on screen) only watch for the card leaving,
+  // so a second copy of the same card swapped in during the pause still counts.
+  observe(decision) {
+    if (!this.locked) return;
+    const same = decision && decision.score >= this.threshold - 0.12
+      && (decision.code === this.locked || decision.variants.includes(this.locked));
+    if (same) { this.absent = 0; return; }
+    if (++this.absent >= this.releaseFrames) { this.locked = null; this.absent = 0; }
+  }
+
   push(decision) {
     const confident = decision && decision.score >= this.threshold && decision.margin >= this.margin;
     const sameAsLocked = decision && this.locked
