@@ -1,0 +1,328 @@
+// Card recognition core. Pure functions over RGBA buffers ({data, width, height}),
+// so the same code runs in the browser and in Node tests.
+
+export const DESCRIPTOR_VERSION = 1;
+export const GRID_W = 20;
+export const GRID_H = 28;
+export const CARD_ASPECT = 744 / 1039; // width / height of a portrait card
+const CELLS = GRID_W * GRID_H;
+export const DIM = CELLS * 5;
+const QUANT = 600;
+const GRAD_W = 0.8;
+
+// Bilinear sample of one channel set at (x, y) in pixel coordinates.
+function sample(img, x, y, out) {
+  const {data, width, height} = img;
+  x = Math.min(Math.max(x, 0), width - 1.001);
+  y = Math.min(Math.max(y, 0), height - 1.001);
+  const x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0;
+  const i00 = (y0 * width + x0) * 4, i10 = i00 + 4, i01 = i00 + width * 4, i11 = i01 + 4;
+  for (let c = 0; c < 3; c++) {
+    const top = data[i00 + c] * (1 - fx) + data[i10 + c] * fx;
+    const bottom = data[i01 + c] * (1 - fx) + data[i11 + c] * fx;
+    out[c] = top * (1 - fy) + bottom * fy;
+  }
+}
+
+// Average colour per grid cell of an axis-aligned rectangle. rot = 0 | 180.
+export function gridColors(img, x, y, w, h, rot = 0) {
+  const cells = new Float32Array(CELLS * 3);
+  const px = [0, 0, 0];
+  const cw = w / GRID_W, ch = h / GRID_H;
+  for (let gy = 0; gy < GRID_H; gy++) {
+    for (let gx = 0; gx < GRID_W; gx++) {
+      let r = 0, g = 0, b = 0;
+      for (let sy = 0; sy < 3; sy++) {
+        for (let sx = 0; sx < 3; sx++) {
+          sample(img, x + (gx + (sx + 0.5) / 3) * cw, y + (gy + (sy + 0.5) / 3) * ch, px);
+          r += px[0]; g += px[1]; b += px[2];
+        }
+      }
+      const cell = rot === 180 ? CELLS - 1 - (gy * GRID_W + gx) : gy * GRID_W + gx;
+      cells[cell * 3] = r / 9; cells[cell * 3 + 1] = g / 9; cells[cell * 3 + 2] = b / 9;
+    }
+  }
+  return cells;
+}
+
+// Lighting-tolerant descriptor: luminance + two opponent-colour channels, each
+// z-normalised over the card, art area weighted higher, L2-normalised.
+export function descriptorFromCells(cells) {
+  const L = new Float32Array(CELLS), A = new Float32Array(CELLS), B = new Float32Array(CELLS);
+  for (let i = 0; i < CELLS; i++) {
+    const r = cells[i * 3], g = cells[i * 3 + 1], b = cells[i * 3 + 2];
+    L[i] = (r + g + b) / 3;
+    A[i] = r - g;
+    B[i] = (r + g) / 2 - b;
+  }
+  // Luminance gradients ignore smooth lighting changes across the card.
+  const GX = new Float32Array(CELLS), GY = new Float32Array(CELLS);
+  for (let y = 0; y < GRID_H; y++) {
+    for (let x = 0; x < GRID_W; x++) {
+      const i = y * GRID_W + x;
+      GX[i] = L[y * GRID_W + Math.min(x + 1, GRID_W - 1)] - L[y * GRID_W + Math.max(x - 1, 0)];
+      GY[i] = L[Math.min(y + 1, GRID_H - 1) * GRID_W + x] - L[Math.max(y - 1, 0) * GRID_W + x];
+    }
+  }
+  const out = new Float32Array(DIM);
+  const channels = [[L, 8, 1], [A, 10, 0.45], [B, 10, 0.45], [GX, 6, GRAD_W], [GY, 6, GRAD_W]];
+  channels.forEach(([channel, floor, weight], c) => {
+    let mean = 0;
+    for (let i = 0; i < CELLS; i++) mean += channel[i];
+    mean /= CELLS;
+    let variance = 0;
+    for (let i = 0; i < CELLS; i++) variance += (channel[i] - mean) ** 2;
+    const std = Math.max(Math.sqrt(variance / CELLS), floor);
+    for (let i = 0; i < CELLS; i++) {
+      const row = Math.floor(i / GRID_W) / GRID_H;
+      const rowWeight = row < 0.56 ? 1 : 0.6;
+      out[c * CELLS + i] = (channel[i] - mean) / std * weight * rowWeight;
+    }
+  });
+  let norm = 0;
+  for (let i = 0; i < DIM; i++) norm += out[i] * out[i];
+  norm = Math.sqrt(norm) || 1;
+  for (let i = 0; i < DIM; i++) out[i] /= norm;
+  return out;
+}
+
+export function describe(img, x = 0, y = 0, w = img.width, h = img.height, rot = 0) {
+  return descriptorFromCells(gridColors(img, x, y, w, h, rot));
+}
+
+export function quantize(vector) {
+  const q = new Int8Array(vector.length);
+  for (let i = 0; i < vector.length; i++) q[i] = Math.max(-127, Math.min(127, Math.round(vector[i] * QUANT)));
+  return q;
+}
+
+// Rotate an RGBA buffer by 90° clockwise (landscape battlefields → portrait).
+export function rotate90(img) {
+  const {data, width, height} = img;
+  const out = new Uint8ClampedArray(data.length);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const src = (y * width + x) * 4;
+      const dst = (x * height + (height - 1 - y)) * 4;
+      out[dst] = data[src]; out[dst + 1] = data[src + 1]; out[dst + 2] = data[src + 2]; out[dst + 3] = 255;
+    }
+  }
+  return {data: out, width: height, height: width};
+}
+
+export function toBase64(int8) {
+  const bytes = new Uint8Array(int8.buffer, int8.byteOffset, int8.byteLength);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
+export function fromBase64(text) {
+  const binary = atob(text);
+  const out = new Int8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) out[i] = (binary.charCodeAt(i) << 24) >> 24;
+  return out;
+}
+
+// Reference entry for one catalogue image (already decoded to RGBA).
+export function referenceEntries(code, img) {
+  const portrait = img.width > img.height ? rotate90(img) : img;
+  return [{code, d: quantize(describe(portrait))}];
+}
+
+/* ---------- matcher ---------- */
+
+export class Matcher {
+  constructor(entries, groups = null) {
+    const usable = entries.filter(entry => entry.d.length === DIM);
+    this.n = usable.length;
+    this.codes = usable.map(entry => entry.code);
+    this.matrix = new Int8Array(this.n * DIM);
+    this.norms = new Float32Array(this.n);
+    usable.forEach((entry, row) => {
+      this.matrix.set(entry.d, row * DIM);
+      let norm = 0;
+      for (let i = 0; i < DIM; i++) norm += entry.d[i] * entry.d[i];
+      this.norms[row] = Math.sqrt(norm) || 1;
+    });
+    this.groups = groups ? new Map(Object.entries(groups).map(([code, list]) => [code, new Set(list)]))
+      : new Map();
+  }
+
+  score(query, row) {
+    const m = this.matrix, base = row * DIM;
+    let dot = 0;
+    for (let i = 0; i < DIM; i++) dot += query[i] * m[base + i];
+    return dot / this.norms[row];
+  }
+
+  // Cards whose printed images are nearly identical (promo stamps, reprints).
+  // Luminance-only prefilter, exact check on the survivors. Run once when building the index.
+  computeGroups(threshold = 0.95) {
+    const groups = {};
+    const unit = row => {
+      const v = new Float32Array(DIM);
+      for (let i = 0; i < DIM; i++) v[i] = this.matrix[row * DIM + i] / this.norms[row];
+      return v;
+    };
+    const luma = [];
+    for (let row = 0; row < this.n; row++) {
+      const v = unit(row).subarray(0, CELLS);
+      let norm = 0;
+      for (let i = 0; i < CELLS; i++) norm += v[i] * v[i];
+      norm = Math.sqrt(norm) || 1;
+      luma.push(v.map(x => x / norm));
+    }
+    for (let a = 0; a < this.n; a++) {
+      const va = luma[a];
+      for (let b = a + 1; b < this.n; b++) {
+        if (this.codes[a] === this.codes[b]) continue;
+        const vb = luma[b];
+        let dot = 0;
+        for (let i = 0; i < CELLS; i++) dot += va[i] * vb[i];
+        if (dot < threshold - 0.03 || this.score(unit(a), b) < threshold) continue;
+        (groups[this.codes[a]] ||= []).push(this.codes[b]);
+        (groups[this.codes[b]] ||= []).push(this.codes[a]);
+      }
+    }
+    this.groups = new Map(Object.entries(groups).map(([code, list]) => [code, new Set(list)]));
+    return groups;
+  }
+
+  // Best rows for each query vector; returns [{code, score}] sorted, one per code.
+  rank(queries, rows = null, limit = 12) {
+    const best = new Map();
+    const candidates = rows || Array.from({length: this.n}, (_, i) => i);
+    for (const query of queries) {
+      for (const row of candidates) {
+        const s = this.score(query, row);
+        const code = this.codes[row];
+        const previous = best.get(code);
+        if (!previous || s > previous.score) best.set(code, {code, score: s, row, query});
+      }
+    }
+    return [...best.values()].sort((a, b) => b.score - a.score).slice(0, limit);
+  }
+
+  rowsFor(codes) {
+    const wanted = new Set(codes);
+    const rows = [];
+    for (let row = 0; row < this.n; row++) if (wanted.has(this.codes[row])) rows.push(row);
+    return rows;
+  }
+
+  // Decide: top match, its look-alike variants and the margin to the nearest different card.
+  decide(ranked) {
+    if (!ranked.length) return null;
+    const top = ranked[0];
+    const alikes = this.groups.get(top.code) || new Set();
+    const rival = ranked.find(entry => entry.code !== top.code && !alikes.has(entry.code));
+    return {
+      code: top.code, score: top.score, margin: top.score - (rival?.score ?? 0),
+      rival: rival?.code ?? null, variants: [...alikes], query: top.query, row: top.row,
+    };
+  }
+}
+
+/* ---------- single-card (guide frame) search ---------- */
+
+const COARSE_SCALES = [0.9, 1, 1.1];
+const FINE_SCALES = [0.86, 0.93, 1, 1.07, 1.14];
+const FINE_SHIFTS = [-0.05, 0, 0.05];
+
+// `img` holds the guide region plus margin; `guide` is the card rectangle inside it.
+export function matchGuide(matcher, img, guide, {rotations = [0, 180]} = {}) {
+  const cx = guide.x + guide.w / 2, cy = guide.y + guide.h / 2;
+  const rect = (scale, dx, dy) => {
+    const w = guide.w * scale, h = guide.h * scale;
+    return [cx + dx * guide.w - w / 2, cy + dy * guide.h - h / 2, w, h];
+  };
+  const coarse = [];
+  for (const rot of rotations) for (const s of COARSE_SCALES) coarse.push(describe(img, ...rect(s, 0, 0), rot));
+  const shortlist = matcher.rank(coarse, null, 10);
+  if (!shortlist.length) return null;
+  const rows = matcher.rowsFor(shortlist.map(entry => entry.code));
+  const fine = [];
+  for (const rot of rotations) {
+    for (const s of FINE_SCALES) for (const dx of FINE_SHIFTS) for (const dy of FINE_SHIFTS) {
+      fine.push(describe(img, ...rect(s, dx, dy), rot));
+    }
+  }
+  const ranked = matcher.rank(fine, rows, 10);
+  // Merge coarse scores of cards outside the refined set so the margin stays honest.
+  const merged = new Map(shortlist.map(entry => [entry.code, entry]));
+  for (const entry of ranked) merged.set(entry.code, entry);
+  return matcher.decide([...merged.values()].sort((a, b) => b.score - a.score));
+}
+
+/* ---------- foil estimate (experimental) ---------- */
+// Foil prints shimmer: colour changes between frames while the card stays put, and the
+// colour channels drift from the reference more than the brightness does.
+export function foilSignal(matcher, row, queries) {
+  if (!queries.length) return 0;
+  const ref = new Float32Array(DIM);
+  for (let i = 0; i < DIM; i++) ref[i] = matcher.matrix[row * DIM + i] / matcher.norms[row];
+  let chromaResidual = 0, lumaResidual = 0;
+  for (const q of queries) {
+    for (let i = 0; i < CELLS; i++) lumaResidual += (q[i] - ref[i]) ** 2;
+    for (let i = CELLS; i < 3 * CELLS; i++) chromaResidual += (q[i] - ref[i]) ** 2;
+  }
+  let temporal = 0;
+  if (queries.length > 1) {
+    for (let i = CELLS; i < 3 * CELLS; i++) {
+      let mean = 0;
+      for (const q of queries) mean += q[i];
+      mean /= queries.length;
+      for (const q of queries) temporal += (q[i] - mean) ** 2;
+    }
+    temporal /= queries.length;
+  }
+  const ratio = chromaResidual / (2 * lumaResidual + 1e-6); // two chroma channels vs one luma
+  return Math.min(1, Math.max(0, (ratio - 0.9) * 0.8 + temporal * 40));
+}
+
+/* ---------- scan session state machine ---------- */
+// Emits a card after it is seen confidently in `confirmFrames` consecutive frames, then
+// waits until the card leaves the frame before the same card can count again.
+export class ScanTracker {
+  constructor({threshold = 0.6, margin = 0.07, confirmFrames = 2, releaseFrames = 3} = {}) {
+    Object.assign(this, {threshold, margin, confirmFrames, releaseFrames});
+    this.candidate = null;
+    this.streak = 0;
+    this.locked = null;
+    this.absent = 0;
+    this.queries = [];
+  }
+
+  push(decision) {
+    const confident = decision && decision.score >= this.threshold && decision.margin >= this.margin;
+    const sameAsLocked = decision && this.locked
+      && (decision.code === this.locked || decision.variants.includes(this.locked));
+    if (this.locked) {
+      if (confident && !sameAsLocked) {
+        this.locked = null;
+      } else if (!decision || decision.score < this.threshold - 0.12 || (!sameAsLocked && !confident)) {
+        if (++this.absent >= this.releaseFrames) { this.locked = null; this.absent = 0; }
+        return {state: this.locked ? 'locked' : 'idle'};
+      } else {
+        this.absent = 0;
+        return {state: 'locked', code: this.locked};
+      }
+    }
+    if (!confident) {
+      this.candidate = null; this.streak = 0; this.queries = [];
+      return {state: decision && decision.score >= this.threshold - 0.12 ? 'seeking' : 'idle', decision};
+    }
+    if (this.candidate === decision.code) this.streak++;
+    else { this.candidate = decision.code; this.streak = 1; this.queries = []; }
+    this.queries.push(decision.query);
+    if (this.streak >= this.confirmFrames) {
+      this.locked = decision.code;
+      this.absent = 0;
+      const queries = this.queries;
+      this.candidate = null; this.streak = 0; this.queries = [];
+      return {state: 'accepted', decision, queries};
+    }
+    return {state: 'confirming', decision};
+  }
+}

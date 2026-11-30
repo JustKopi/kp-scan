@@ -1,0 +1,9 @@
+{
+  "name": "kopi-riftbound",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "validate": "node --check dist/server/index.js"
+  }
+}

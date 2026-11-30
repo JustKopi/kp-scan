@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090e25">
+<title>Riftbound · Szkenner</title>
+<link rel="stylesheet" href="/scan.css">
+</head>
+<body>
+<header class="bar">
+  <a class="back" href="/" data-t="back">← Gyűjtemény</a>
+  <div class="modes" role="tablist">
+    <button type="button" role="tab" id="mode-single" aria-selected="true" data-t="modeSingle">Egyesével</button>
+    <button type="button" role="tab" id="mode-multi" aria-selected="false" data-t="modeMulti">Több lap</button>
+  </div>
+  <button type="button" class="icon" id="lang" aria-label="Language">HU</button>
+</header>
+
+<main>
+  <section class="stage" id="stage">
+    <video id="video" playsinline muted autoplay></video>
+    <div class="guide" id="guide" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <p class="hint" id="hint" role="status"></p>
+    <div class="flash" id="flash" hidden></div>
+    <div class="multi-view" id="multi-view" hidden>
+      <canvas id="photo"></canvas>
+    </div>
+    <div class="start" id="start">
+      <h1 data-t="title">Kártyaszkenner</h1>
+      <p id="start-text" data-t="startText">A lapokat a telefon ismeri fel, és azonnal bekerülnek a gyűjteményedbe.</p>
+      <div class="progress" id="progress" hidden><span id="progress-bar"></span></div>
+      <p class="small" id="progress-text"></p>
+      <button type="button" class="primary" id="start-button" disabled data-t="preparing">Előkészítés…</button>
+      <p class="warn" id="owner-warning" hidden data-t="ownerOnly">Megtekintő módban vagy: a felismerés működik, de menteni csak a gyűjtemény tulajdonosa tud. Jelentkezz be.</p>
+    </div>
+  </section>
+
+  <section class="controls">
+    <div class="segmented" id="finish-mode" role="radiogroup" aria-label="Foil">
+      <button type="button" data-value="auto" aria-checked="true" role="radio" data-t="finishAuto">Auto</button>
+      <button type="button" data-value="normal" aria-checked="false" role="radio" data-t="finishNormal">Normál</button>
+      <button type="button" data-value="foil" aria-checked="false" role="radio" class="foil" data-t="finishFoil">Foil</button>
+    </div>
+    <div class="tools">
+      <button type="button" class="icon" id="torch" hidden aria-label="Vaku">🔦</button>
+      <button type="button" class="icon" id="search-button" aria-label="Keresés">🔍</button>
+      <button type="button" class="icon" id="settings-button" aria-label="Beállítások">⚙</button>
+    </div>
+  </section>
+
+  <section class="multi-actions" id="multi-actions" hidden>
+    <button type="button" class="primary" id="capture" data-t="capture">Fotó készítése</button>
+    <label class="button"><input type="file" id="photo-file" accept="image/*" capture="environment" hidden><span data-t="pickPhoto">Fotó feltöltése</span></label>
+    <p class="small" data-t="multiTip">Tedd a lapokat egymástól kicsit távolabb, egyszínű, a lapoktól elütő háttérre.</p>
+  </section>
+
+  <section class="results" id="multi-results" hidden>
+    <h2 id="multi-title"></h2>
+    <ol id="multi-list"></ol>
+    <div class="row">
+      <button type="button" class="primary" id="multi-add"></button>
+      <button type="button" id="multi-discard" data-t="discard">Elvetés</button>
+    </div>
+  </section>
+
+  <section class="session">
+    <div class="session-head">
+      <h2><span data-t="session">Ebben a menetben</span> · <strong id="session-count">0</strong></h2>
+      <span class="sync" id="sync-status"></span>
+    </div>
+    <ol id="session-list"></ol>
+    <p class="empty" id="session-empty" data-t="sessionEmpty">Még nincs beolvasott lap.</p>
+  </section>
+</main>
+
+<dialog id="search-dialog">
+  <form method="dialog" class="dialog-head"><h2 data-t="searchTitle">Lap hozzáadása kézzel</h2><button class="icon" aria-label="Bezárás">×</button></form>
+  <input type="search" id="search-input" autocomplete="off" data-tp="searchPlaceholder" placeholder="Név vagy kód…">
+  <ol id="search-list" class="search-list"></ol>
+</dialog>
+
+<dialog id="settings-dialog">
+  <form method="dialog" class="dialog-head"><h2 data-t="settings">Beállítások</h2><button class="icon" aria-label="Bezárás">×</button></form>
+  <label class="setting"><span data-t="sensitivity">Felismerési szigor</span>
+    <input type="range" id="set-threshold" min="0.42" max="0.72" step="0.01"><output id="out-threshold"></output></label>
+  <p class="small" data-t="sensitivityHelp">Magasabb érték: kevesebb téves találat, de több lapot kell újra odatartani.</p>
+  <label class="setting"><span data-t="foilSensitivity">Foil-felismerés érzékenysége</span>
+    <input type="range" id="set-foil" min="0.05" max="0.6" step="0.01"><output id="out-foil"></output></label>
+  <label class="check"><input type="checkbox" id="set-sound"> <span data-t="sound">Hang</span></label>
+  <label class="check"><input type="checkbox" id="set-debug"> <span data-t="debug">Pontszámok mutatása</span></label>
+  <button type="button" id="rebuild-index" data-t="rebuild">Felismerési adatok újraépítése</button>
+</dialog>
+
+<template id="item-template">
+  <li class="item">
+    <img alt="" loading="lazy">
+    <div class="item-text"><strong></strong><small></small></div>
+    <button type="button" class="chip finish"></button>
+    <button type="button" class="icon undo" aria-label="Visszavonás">↶</button>
+  </li>
+</template>
+
+<script type="module" src="/scan/scan.js"></script>
+</body>
+</html>

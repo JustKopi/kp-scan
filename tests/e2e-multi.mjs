@@ -1,0 +1,30 @@
+// Multi-card mode: upload a table photo, check the outlined results, add them.
+import {createRequire} from 'node:module';
+import {readFileSync} from 'node:fs';
+const require = createRequire('/opt/npm-tools/node_modules/');
+const {chromium} = require('playwright');
+const file = process.argv[2] || 'm02.jpg';
+const labels = JSON.parse(readFileSync('/home/claude/synth/multi/labels.json')).find(l => l.file === file);
+const browser = await chromium.launch({executablePath: '/usr/bin/google-chrome', args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']});
+const page = await browser.newPage({viewport: {width: 390, height: 844}, deviceScaleFactor: 2, isMobile: true, hasTouch: true});
+const logs = [];
+page.on('pageerror', e => logs.push('pageerror: ' + e.message));
+page.on('console', m => logs.push(m.type() + ': ' + m.text()));
+await page.route(/opencv\.js$/, route => route.fulfill({body: readFileSync('/home/claude/work/node_modules/@techstark/opencv-js/dist/opencv.js'), contentType: 'text/javascript'}));
+await page.goto('http://localhost:8787/scan');
+await page.waitForFunction(() => !document.getElementById('start-button').disabled, null, {timeout: 240000});
+await page.click('#start-button');
+await page.click('#mode-multi');
+await page.setInputFiles('#photo-file', '/home/claude/synth/multi/' + file);
+try { await page.waitForSelector('#multi-results:not([hidden])', {timeout: 30000}); } catch { console.log('hint:', await page.textContent('#hint')); console.log(logs.join('\n')); await page.screenshot({path: '/tmp/multi-fail.png'}); process.exit(1); }
+console.log(await page.textContent('#multi-title'));
+const items = await page.$$eval('#multi-list > li', lis => lis.map(li => li.querySelector('small').textContent.split(' · ')[0] || li.querySelector('strong').textContent));
+console.log('expected', labels.items.map(i => i.code).sort().join(' '));
+console.log('found   ', items.sort().join(' '));
+await page.screenshot({path: '/tmp/multi.png', fullPage: true});
+const before = await page.$$eval('#session-list > li', l => l.length);
+await page.click('#multi-add');
+await page.waitForTimeout(1200);
+console.log('session added', (await page.$$eval('#session-list > li', l => l.length)) - before, '| sync:', await page.textContent('#sync-status'));
+console.log(logs.join('\n'));
+await browser.close();

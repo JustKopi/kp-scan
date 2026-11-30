@@ -1,0 +1,640 @@
+import {CARD_ASPECT, ScanTracker, foilSignal, matchGuide} from './core.js';
+import {clearLocalIndex, loadIndex} from './index-builder.js';
+import {detectCards, loadOpenCV, recognise} from './multi.js';
+
+const $ = id => document.getElementById(id);
+
+/* ---------- text ---------- */
+const TEXT = {
+  hu: {
+    back: '← Gyűjtemény', modeSingle: 'Egyesével', modeMulti: 'Több lap', title: 'Kártyaszkenner',
+    startText: 'A lapokat a telefon ismeri fel, és azonnal bekerülnek a gyűjteményedbe.',
+    preparing: 'Előkészítés…', start: 'Kamera indítása', ownerOnly: 'Megtekintő módban vagy: a felismerés működik, de menteni csak a gyűjtemény tulajdonosa tud. Jelentkezz be.',
+    finishAuto: 'Auto', finishNormal: 'Normál', finishFoil: 'Foil', capture: 'Fotó készítése', pickPhoto: 'Fotó feltöltése',
+    multiTip: 'Tedd a lapokat egymástól kicsit távolabb, egyszínű, a lapoktól elütő háttérre.',
+    discard: 'Elvetés', session: 'Ebben a menetben', sessionEmpty: 'Még nincs beolvasott lap.',
+    searchTitle: 'Lap hozzáadása kézzel', searchPlaceholder: 'Név vagy kód…', settings: 'Beállítások',
+    sensitivity: 'Felismerési szigor', sensitivityHelp: 'Magasabb érték: kevesebb téves találat, de több lapot kell újra odatartani.',
+    foilSensitivity: 'Foil-felismerés küszöbe', sound: 'Hang', debug: 'Pontszámok mutatása', rebuild: 'Felismerési adatok újraépítése',
+    loadingCatalog: 'Kártyakatalógus betöltése…', downloadingIndex: 'Felismerési adatok letöltése…',
+    building: 'Felismerési adatok készítése (csak először): {done}/{total}', uploading: 'Mentés a többi eszköznek…',
+    ready: '{count} lap felismerésre kész.', failedImages: '{count} lap képe nem töltődött le, ezeket kézzel add hozzá.',
+    loadFailed: 'Nem sikerült betölteni a katalógust. Ellenőrizd a netet, és töltsd újra az oldalt.',
+    cameraFailed: 'Nem érem el a kamerát. Engedélyezd a böngészőben, és próbáld újra.',
+    holdCard: 'Tartsd a lapot a keretbe', looking: 'Felismerés…', removeCard: 'Kész · jöhet a következő lap',
+    added: 'Hozzáadva', normal: 'normál', foil: 'foil',
+    saved: 'Mentve', saving: 'Mentés…', offline: 'Nincs kapcsolat – később újrapróbálom', notOwner: 'Nem vagy bejelentkezve tulajdonosként',
+    undo: 'Visszavonás', variantsQ: 'Hasonló változat:', processing: 'Lapok keresése a képen…',
+    multiTitle: '{found} lapot találtam · {ok} felismerve', multiAdd: '{count} lap hozzáadása', multiNone: 'Nincs felismert lap',
+    notRecognised: 'Nem ismertem fel – szkenneld egyesével', unsure: 'Nem biztos – koppints a helyesre',
+    noCards: 'Nem találtam lapot a képen. Próbáld világosabb, egyszínű háttéren, kicsit távolabbról.',
+    cvFailed: 'A többlapos felismerő nem töltött be (OpenCV). Az egyesével szkennelés működik.',
+    multiMissing: 'Ha egy lapot nem jelöltem be a képen, azt nem találtam – azt szkenneld egyesével.',
+    noMatches: 'Nincs találat',
+  },
+  en: {
+    back: '← Collection', modeSingle: 'One by one', modeMulti: 'Many cards', title: 'Card scanner',
+    startText: 'Your phone recognises the cards and adds them to your collection right away.',
+    preparing: 'Preparing…', start: 'Start camera', ownerOnly: 'Viewer mode: recognition works, but only the collection owner can save. Please sign in.',
+    finishAuto: 'Auto', finishNormal: 'Normal', finishFoil: 'Foil', capture: 'Take photo', pickPhoto: 'Upload photo',
+    multiTip: 'Leave small gaps between cards and use a plain background that contrasts with them.',
+    discard: 'Discard', session: 'This session', sessionEmpty: 'No cards scanned yet.',
+    searchTitle: 'Add a card manually', searchPlaceholder: 'Name or code…', settings: 'Settings',
+    sensitivity: 'Recognition strictness', sensitivityHelp: 'Higher: fewer wrong matches, but more cards need a second try.',
+    foilSensitivity: 'Foil detection threshold', sound: 'Sound', debug: 'Show scores', rebuild: 'Rebuild recognition data',
+    loadingCatalog: 'Loading the card catalogue…', downloadingIndex: 'Downloading recognition data…',
+    building: 'Building recognition data (first time only): {done}/{total}', uploading: 'Saving for your other devices…',
+    ready: '{count} cards ready to recognise.', failedImages: '{count} card images failed to load; add those manually.',
+    loadFailed: 'Could not load the catalogue. Check your connection and reload.',
+    cameraFailed: 'Cannot access the camera. Allow it in the browser and try again.',
+    holdCard: 'Hold a card inside the frame', looking: 'Recognising…', removeCard: 'Done · next card',
+    added: 'Added', normal: 'normal', foil: 'foil',
+    saved: 'Saved', saving: 'Saving…', offline: 'Offline – will retry', notOwner: 'Not signed in as the owner',
+    undo: 'Undo', variantsQ: 'Similar version:', processing: 'Finding cards in the photo…',
+    multiTitle: 'Found {found} cards · {ok} recognised', multiAdd: 'Add {count} cards', multiNone: 'No recognised cards',
+    notRecognised: 'Not recognised – scan it on its own', unsure: 'Not sure – tap the right one',
+    noCards: 'No cards found. Try a brighter, plain background and a bit more distance.',
+    cvFailed: 'The multi-card detector (OpenCV) failed to load. One-by-one scanning still works.',
+    multiMissing: 'Any card not outlined in the photo was not found – scan it on its own.',
+    noMatches: 'No matches',
+  },
+};
+let lang = 'hu';
+try { lang = localStorage.getItem('riftbound-language') || (navigator.language?.startsWith('hu') ? 'hu' : 'en'); } catch {}
+if (!TEXT[lang]) lang = 'hu';
+const t = (key, vars = {}) => (TEXT[lang][key] ?? key).replace(/\{(\w+)\}/g, (_, k) => vars[k]);
+function applyText() {
+  document.documentElement.lang = lang;
+  for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
+  for (const el of document.querySelectorAll('[data-tp]')) el.placeholder = t(el.dataset.tp);
+  $('lang').textContent = lang.toUpperCase();
+  if (ready) $('start-button').textContent = t('start');
+  renderSession();
+  if (multiState) renderMulti();
+}
+
+/* ---------- settings ---------- */
+const settings = {threshold: 0.55, margin: 0.05, foil: 0.5, sound: true, debug: false, finishMode: 'auto'};
+try { Object.assign(settings, JSON.parse(localStorage.getItem('kopi-scan-settings') || '{}')); } catch {}
+const saveSettings = () => { try { localStorage.setItem('kopi-scan-settings', JSON.stringify(settings)); } catch {} };
+
+/* ---------- state ---------- */
+let catalog = new Map();
+let matcher = null;
+let canEdit = false;
+let ready = false;
+let mode = 'single';
+let stream = null;
+let running = false;
+let tracker = new ScanTracker({threshold: settings.threshold, margin: settings.margin});
+let multiState = null;
+const session = []; // newest first: {key, code, finish, auto, opIds, status, variants}
+
+/* ---------- feedback ---------- */
+let audio;
+function beep(kind = 'ok') {
+  if (navigator.vibrate) navigator.vibrate(kind === 'ok' ? 35 : [20, 40, 20]);
+  if (!settings.sound) return;
+  try {
+    audio ||= new AudioContext();
+    const osc = audio.createOscillator(), gain = audio.createGain();
+    osc.frequency.value = kind === 'ok' ? 1320 : kind === 'foil' ? 1760 : 440;
+    gain.gain.setValueAtTime(0.0001, audio.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.25, audio.currentTime + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.13);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(); osc.stop(audio.currentTime + 0.14);
+  } catch {}
+}
+
+function flash(card, finish) {
+  const el = $('flash');
+  el.hidden = false;
+  el.className = 'flash' + (finish === 'foil' ? ' foil' : '');
+  el.innerHTML = '';
+  const img = new Image(); img.src = card.image; img.alt = '';
+  const text = document.createElement('span');
+  text.textContent = `✓ ${card.name} · ${t(finish)}`;
+  el.append(img, text);
+  el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+}
+
+/* ---------- sync queue (idempotent ops, survives reloads) ---------- */
+const QUEUE_KEY = 'kopi-scan-queue';
+let queue = [];
+try { queue = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); } catch {}
+let flushing = false, retryTimer = null, syncError = null;
+const persistQueue = () => { try { localStorage.setItem(QUEUE_KEY, JSON.stringify(queue)); } catch {} };
+const newOpId = () => (crypto.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/[^\w-]/g, '');
+
+function enqueue(code, finish, delta) {
+  const op = {opId: newOpId(), code, finish, delta};
+  queue.push(op);
+  persistQueue();
+  scheduleFlush();
+  return op.opId;
+}
+
+function scheduleFlush(delay = 250) {
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(flush, delay);
+}
+
+async function flush() {
+  if (flushing || !queue.length) { renderSync(); return; }
+  if (!canEdit) { syncError = 'notOwner'; renderSync(); return; }
+  flushing = true;
+  renderSync();
+  const batch = queue.slice(0, 50);
+  try {
+    const response = await fetch('/api/collection/apply', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ops: batch}),
+    });
+    if (response.status === 403) { canEdit = false; syncError = 'notOwner'; $('owner-warning').hidden = false; return; }
+    if (!response.ok) throw new Error(response.status);
+    const sent = new Set(batch.map(op => op.opId));
+    queue = queue.filter(op => !sent.has(op.opId));
+    persistQueue();
+    syncError = null;
+    if (queue.length) scheduleFlush(0);
+  } catch {
+    syncError = 'offline';
+    scheduleFlush(4000);
+  } finally {
+    flushing = false;
+    renderSync();
+    renderSession();
+  }
+}
+addEventListener('online', () => scheduleFlush(0));
+
+function itemStatus(item) {
+  const pending = new Set(queue.map(op => op.opId));
+  if (!item.opIds.some(id => pending.has(id))) return 'saved';
+  return syncError ? 'error' : 'pending';
+}
+
+function renderSync() {
+  const el = $('sync-status');
+  el.classList.toggle('error', Boolean(syncError));
+  el.textContent = syncError ? t(syncError) : queue.length ? t('saving') + ' (' + queue.length + ')' : session.length ? t('saved') + ' ✓' : '';
+}
+
+/* ---------- session list ---------- */
+function decideFinish(card, signal) {
+  if (card.hasFoil === false) return {finish: 'normal', auto: false};
+  if (card.hasNormal === false) return {finish: 'foil', auto: false};
+  if (settings.finishMode !== 'auto') return {finish: settings.finishMode, auto: false};
+  return {finish: signal > settings.foil ? 'foil' : 'normal', auto: true};
+}
+
+function addCard(code, {finish, auto = false, variants = [], signal = null}) {
+  const card = catalog.get(code);
+  if (!card) return;
+  const opId = enqueue(code, finish, 1);
+  session.unshift({key: opId, code, finish, auto, opIds: [opId], variants, signal});
+  renderSession();
+}
+
+function changeItem(item, {code = item.code, finish = item.finish}) {
+  if (code === item.code && finish === item.finish) return;
+  item.opIds.push(enqueue(item.code, item.finish, -1), enqueue(code, finish, 1));
+  if (code !== item.code) item.variants = [item.code, ...item.variants.filter(v => v !== code)];
+  Object.assign(item, {code, finish, auto: false});
+  renderSession();
+}
+
+function undoItem(item) {
+  enqueue(item.code, item.finish, -1);
+  session.splice(session.indexOf(item), 1);
+  renderSession();
+}
+
+function cardLine(card, code) {
+  return `${code} · ${card.rarity || ''}`.trim();
+}
+
+function renderSession() {
+  const list = $('session-list');
+  list.replaceChildren(...session.slice(0, 200).map(item => {
+    const card = catalog.get(item.code) || {name: item.code};
+    const li = $('item-template').content.firstElementChild.cloneNode(true);
+    li.dataset.status = itemStatus(item);
+    li.querySelector('img').src = card.image || '';
+    li.querySelector('strong').textContent = card.name;
+    li.querySelector('small').textContent = cardLine(card, item.code)
+      + (settings.debug && item.signal != null ? ` · foil ${item.signal.toFixed(2)}` : '');
+    const chip = li.querySelector('.finish');
+    chip.textContent = t(item.finish);
+    chip.classList.toggle('foil', item.finish === 'foil');
+    chip.classList.toggle('auto', item.auto);
+    const bothFinishes = card.hasNormal !== false && card.hasFoil !== false;
+    chip.disabled = !bothFinishes;
+    chip.onclick = () => changeItem(item, {finish: item.finish === 'foil' ? 'normal' : 'foil'});
+    li.querySelector('.undo').onclick = () => undoItem(item);
+    li.querySelector('.undo').setAttribute('aria-label', t('undo'));
+    if (item.variants.length) {
+      const box = document.createElement('div');
+      box.className = 'variants';
+      box.append(t('variantsQ'));
+      for (const code of item.variants) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = code;
+        b.onclick = () => changeItem(item, {code});
+        box.append(b);
+      }
+      li.append(box);
+    }
+    return li;
+  }));
+  $('session-count').textContent = session.length;
+  renderSync();
+}
+
+/* ---------- camera ---------- */
+async function startCamera() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: {facingMode: {ideal: 'environment'}, width: {ideal: 1920}, height: {ideal: 1080}},
+    });
+  } catch {
+    $('start-text').textContent = t('cameraFailed');
+    return false;
+  }
+  const video = $('video');
+  video.srcObject = stream;
+  await video.play().catch(() => {});
+  const track = stream.getVideoTracks()[0];
+  const caps = track.getCapabilities?.() || {};
+  if (caps.focusMode?.includes('continuous')) track.applyConstraints({advanced: [{focusMode: 'continuous'}]}).catch(() => {});
+  $('torch').hidden = !caps.torch;
+  $('start').hidden = true;
+  running = true;
+  loop();
+  return true;
+}
+
+let torchOn = false;
+$('torch').onclick = async () => {
+  const track = stream?.getVideoTracks()[0];
+  if (!track) return;
+  torchOn = !torchOn;
+  await track.applyConstraints({advanced: [{torch: torchOn}]}).catch(() => { torchOn = false; });
+  $('torch').classList.toggle('on', torchOn);
+};
+
+// Map the on-screen guide to video pixels (the video is drawn with object-fit: cover).
+function guideInVideo() {
+  const video = $('video');
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw || !vh) return null;
+  const box = video.getBoundingClientRect(), guide = $('guide').getBoundingClientRect();
+  const scale = Math.max(box.width / vw, box.height / vh);
+  const ox = (box.width - vw * scale) / 2, oy = (box.height - vh * scale) / 2;
+  return {
+    x: (guide.left - box.left - ox) / scale, y: (guide.top - box.top - oy) / scale,
+    w: guide.width / scale, h: guide.height / scale, vw, vh,
+  };
+}
+
+const CROP_W = 150, MARGIN = 0.12;
+const crop = document.createElement('canvas');
+const cropContext = crop.getContext('2d', {willReadFrequently: true});
+
+function grabGuide() {
+  const g = guideInVideo();
+  if (!g) return null;
+  let rx = g.x - g.w * MARGIN, ry = g.y - g.h * MARGIN, rw = g.w * (1 + 2 * MARGIN), rh = g.h * (1 + 2 * MARGIN);
+  const x0 = Math.max(0, rx), y0 = Math.max(0, ry);
+  const x1 = Math.min(g.vw, rx + rw), y1 = Math.min(g.vh, ry + rh);
+  rx = x0; ry = y0; rw = x1 - x0; rh = y1 - y0;
+  if (rw < 20 || rh < 20) return null;
+  const k = CROP_W / rw;
+  crop.width = CROP_W;
+  crop.height = Math.round(rh * k);
+  cropContext.drawImage($('video'), rx, ry, rw, rh, 0, 0, crop.width, crop.height);
+  const {data} = cropContext.getImageData(0, 0, crop.width, crop.height);
+  return {
+    img: {data, width: crop.width, height: crop.height},
+    guide: {x: (g.x - rx) * k, y: (g.y - ry) * k, w: g.w * k, h: g.h * k},
+  };
+}
+
+let busy = false;
+function loop() {
+  if (!running) return;
+  const video = $('video');
+  const next = () => video.requestVideoFrameCallback ? video.requestVideoFrameCallback(loop) : setTimeout(loop, 66);
+  if (mode !== 'single' || busy || !matcher || document.hidden) { next(); return; }
+  busy = true;
+  try { processFrame(); } finally { busy = false; next(); }
+}
+
+function setHint(text) { if ($('hint').textContent !== text) $('hint').textContent = text; }
+
+function processFrame() {
+  const frame = grabGuide();
+  if (!frame) return;
+  const decision = matchGuide(matcher, frame.img, frame.guide);
+  const result = tracker.push(decision);
+  $('guide').dataset.state = result.state;
+  const debug = settings.debug && decision ? ` · ${decision.code} ${decision.score.toFixed(2)}/${decision.margin.toFixed(2)}` : '';
+  if (result.state === 'accepted') {
+    const {code, row, variants} = result.decision;
+    const card = catalog.get(code);
+    const signal = foilSignal(matcher, row, result.queries);
+    const {finish, auto} = decideFinish(card, signal);
+    addCard(code, {finish, auto, variants, signal});
+    flash(card, finish);
+    beep(finish === 'foil' ? 'foil' : 'ok');
+    setHint(t('removeCard') + debug);
+  } else if (result.state === 'locked') {
+    setHint(t('removeCard') + debug);
+  } else if (result.state === 'confirming' || result.state === 'seeking') {
+    setHint(t('looking') + debug);
+  } else {
+    setHint(t('holdCard') + debug);
+  }
+}
+
+// Largest card-shaped frame that fits the stage with a little room around it.
+function sizeGuide() {
+  const stage = $('stage').getBoundingClientRect();
+  let h = stage.height * 0.8, w = h * CARD_ASPECT;
+  if (w > stage.width * 0.84) { w = stage.width * 0.84; h = w / CARD_ASPECT; }
+  Object.assign($('guide').style, {width: w + 'px', height: h + 'px'});
+}
+addEventListener('resize', sizeGuide);
+sizeGuide();
+
+/* ---------- multi-card mode ---------- */
+function setMode(next) {
+  mode = next;
+  $('mode-single').setAttribute('aria-selected', String(mode === 'single'));
+  $('mode-multi').setAttribute('aria-selected', String(mode === 'multi'));
+  $('guide').hidden = mode !== 'single';
+  $('multi-actions').hidden = mode !== 'multi';
+  if (mode === 'single') { closeMulti(); setHint(t('holdCard')); }
+  else { setHint(''); loadOpenCV().catch(() => setHint(t('cvFailed'))); }
+  tracker = new ScanTracker({threshold: settings.threshold, margin: settings.margin});
+}
+$('mode-single').onclick = () => setMode('single');
+$('mode-multi').onclick = () => setMode('multi');
+
+function drawableFromVideo() {
+  const video = $('video');
+  const scale = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(video.videoWidth * scale);
+  canvas.height = Math.round(video.videoHeight * scale);
+  canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+async function drawableFromFile(file) {
+  const bitmap = await createImageBitmap(file, {imageOrientation: 'from-image'}).catch(() => createImageBitmap(file));
+  const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+async function analysePhoto(source) {
+  if (!matcher) return;
+  setHint(t('processing'));
+  let cv;
+  try { ({cv} = await loadOpenCV()); }
+  catch { setHint(t('cvFailed')); return; }
+  const context = source.getContext('2d', {willReadFrequently: true});
+  const imageData = context.getImageData(0, 0, source.width, source.height);
+  await new Promise(requestAnimationFrame);
+  const found = recognise(matcher, detectCards(cv, imageData));
+  multiState = {
+    source,
+    items: found.map((entry, index) => {
+      const d = entry.decision;
+      const status = !d || d.score < settings.threshold - 0.08 ? 'bad'
+        : d.score >= settings.threshold && d.margin >= settings.margin ? 'ok' : 'unsure';
+      const card = d && catalog.get(d.code);
+      const choice = card ? decideFinish(card, 0) : {finish: 'normal', auto: false};
+      const options = d ? [d.code, ...d.variants, ...(status === 'unsure' && d.rival ? [d.rival] : [])] : [];
+      return {n: index + 1, corners: entry.corners, decision: d, status, code: status === 'bad' ? null : d.code,
+        finish: choice.finish,
+        options: [...new Set(options)], include: status === 'ok'};
+    }),
+  };
+  setHint(found.length ? '' : t('noCards'));
+  $('multi-view').hidden = false;
+  renderMulti();
+}
+
+function renderMulti() {
+  const {source, items} = multiState;
+  const canvas = $('photo');
+  canvas.width = source.width; canvas.height = source.height;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(source, 0, 0);
+  const colors = {ok: '#8ff0b5', unsure: '#ffd27a', bad: '#ff8a8a'};
+  ctx.lineWidth = Math.max(3, source.width / 300);
+  ctx.font = `800 ${Math.round(source.width / 28)}px system-ui`;
+  for (const item of items) {
+    const color = item.status === 'ok' && !item.include ? '#9aa4c4' : colors[item.status];
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    item.corners.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+    ctx.closePath(); ctx.stroke();
+    const cx = item.corners.reduce((s, p) => s + p.x, 0) / 4, cy = item.corners.reduce((s, p) => s + p.y, 0) / 4;
+    const r = source.width / 36;
+    ctx.fillStyle = color; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#0b1030'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(item.n), cx, cy + 1);
+  }
+  const ok = items.filter(i => i.status === 'ok').length;
+  $('multi-title').textContent = t('multiTitle', {found: items.length, ok});
+  $('multi-list').replaceChildren(...items.map(item => {
+    const li = document.createElement('li');
+    li.className = 'item ' + (item.status === 'ok' ? '' : item.status);
+    const card = item.code && catalog.get(item.code);
+    const img = document.createElement('img'); img.alt = ''; img.src = card?.image || '';
+    const text = document.createElement('div'); text.className = 'item-text';
+    const strong = document.createElement('strong');
+    const badge = document.createElement('span'); badge.className = 'badge'; badge.textContent = item.n;
+    strong.append(badge, card ? card.name : t('notRecognised'));
+    const small = document.createElement('small');
+    small.textContent = card ? cardLine(card, item.code) + (item.status === 'unsure' ? ' · ' + t('unsure') : '') : '';
+    if (settings.debug && item.decision) small.textContent += ` · ${item.decision.code} ${item.decision.score.toFixed(2)}/${item.decision.margin.toFixed(2)}`;
+    text.append(strong, small);
+    const chip = document.createElement('button');
+    chip.type = 'button'; chip.className = 'chip' + (item.finish === 'foil' ? ' foil' : '');
+    chip.textContent = t(item.finish);
+    chip.disabled = !card || card.hasNormal === false || card.hasFoil === false;
+    chip.onclick = () => { item.finish = item.finish === 'foil' ? 'normal' : 'foil'; renderMulti(); };
+    const toggle = document.createElement('button');
+    toggle.type = 'button'; toggle.className = 'icon';
+    toggle.textContent = item.include ? '✓' : '＋';
+    toggle.disabled = !card;
+    toggle.setAttribute('aria-pressed', String(item.include));
+    toggle.onclick = () => { item.include = !item.include; renderMulti(); };
+    li.append(img, text, chip, toggle);
+    const alternatives = item.options.filter(code => code !== item.code);
+    if (item.status !== 'bad' && alternatives.length) {
+      const box = document.createElement('div'); box.className = 'variants';
+      box.append(t('variantsQ'));
+      for (const code of alternatives) {
+        const b = document.createElement('button'); b.type = 'button';
+        b.textContent = catalog.get(code)?.name ? `${code} · ${catalog.get(code).name}` : code;
+        b.onclick = () => { item.code = code; item.include = true; item.status = 'ok'; renderMulti(); };
+        box.append(b);
+      }
+      li.append(box);
+    }
+    return li;
+  }));
+  const count = items.filter(i => i.include && i.code).length;
+  $('multi-add').textContent = count ? t('multiAdd', {count}) : t('multiNone');
+  $('multi-add').disabled = !count;
+  $('multi-results').hidden = false;
+  if (items.length) setHint(t('multiMissing'));
+}
+
+function closeMulti() {
+  multiState = null;
+  $('multi-view').hidden = true;
+  $('multi-results').hidden = true;
+}
+
+$('multi-add').onclick = () => {
+  if (!multiState) return;
+  for (const item of multiState.items) {
+    if (item.include && item.code) addCard(item.code, {finish: item.finish, variants: item.options.filter(c => c !== item.code)});
+  }
+  beep('ok');
+  closeMulti();
+  setHint('');
+};
+$('multi-discard').onclick = () => { closeMulti(); setHint(''); };
+$('capture').onclick = () => { if ($('video').videoWidth) analysePhoto(drawableFromVideo()); };
+$('photo-file').onchange = async event => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (file) analysePhoto(await drawableFromFile(file));
+};
+
+/* ---------- finish mode, search, settings ---------- */
+function renderFinishMode() {
+  for (const b of $('finish-mode').querySelectorAll('button')) {
+    b.setAttribute('aria-checked', String(b.dataset.value === settings.finishMode));
+  }
+}
+$('finish-mode').onclick = event => {
+  const b = event.target.closest('button');
+  if (!b) return;
+  settings.finishMode = b.dataset.value;
+  saveSettings();
+  renderFinishMode();
+};
+
+$('search-button').onclick = () => {
+  $('search-dialog').showModal();
+  $('search-input').value = '';
+  renderSearch();
+  $('search-input').focus();
+};
+$('search-input').oninput = renderSearch;
+function renderSearch() {
+  const q = $('search-input').value.trim().toLowerCase();
+  const hits = [...catalog.values()].filter(card => !q || card.name.toLowerCase().includes(q) || card.code.toLowerCase().includes(q)).slice(0, 60);
+  $('search-list').replaceChildren(...(hits.length ? hits.map(card => {
+    const li = document.createElement('li');
+    const b = document.createElement('button'); b.type = 'button';
+    const img = document.createElement('img'); img.src = card.image; img.alt = ''; img.loading = 'lazy';
+    const span = document.createElement('span'); span.textContent = `${card.name} · ${card.code}`;
+    b.append(img, span);
+    b.onclick = () => {
+      addCard(card.code, {finish: decideFinish(card, 0).finish});
+      beep('ok');
+      $('search-dialog').close();
+    };
+    li.append(b);
+    return li;
+  }) : [Object.assign(document.createElement('li'), {className: 'empty', textContent: t('noMatches')})]));
+}
+
+function bindRange(id, out, key) {
+  $(id).value = settings[key];
+  $(out).textContent = Number(settings[key]).toFixed(2);
+  $(id).oninput = () => {
+    settings[key] = Number($(id).value);
+    $(out).textContent = settings[key].toFixed(2);
+    tracker.threshold = settings.threshold;
+    saveSettings();
+  };
+}
+$('settings-button').onclick = () => $('settings-dialog').showModal();
+bindRange('set-threshold', 'out-threshold', 'threshold');
+bindRange('set-foil', 'out-foil', 'foil');
+$('set-sound').checked = settings.sound;
+$('set-sound').onchange = () => { settings.sound = $('set-sound').checked; saveSettings(); };
+$('set-debug').checked = settings.debug;
+$('set-debug').onchange = () => { settings.debug = $('set-debug').checked; saveSettings(); };
+$('rebuild-index').onclick = async () => {
+  await clearLocalIndex();
+  location.reload();
+};
+
+$('lang').onclick = () => {
+  lang = lang === 'hu' ? 'en' : 'hu';
+  try { localStorage.setItem('riftbound-language', lang); } catch {}
+  applyText();
+};
+
+/* ---------- boot ---------- */
+function progress(text, fraction) {
+  $('progress-text').textContent = text;
+  $('progress').hidden = fraction == null;
+  if (fraction != null) $('progress-bar').style.width = Math.round(fraction * 100) + '%';
+}
+
+async function boot() {
+  applyText();
+  renderFinishMode();
+  progress(t('loadingCatalog'));
+  try {
+    const [catalogResponse, collectionResponse] = await Promise.all([
+      fetch('/api/catalog'), fetch('/api/collection', {cache: 'no-store'}),
+    ]);
+    if (!catalogResponse.ok) throw new Error('catalog');
+    const data = await catalogResponse.json();
+    catalog = new Map(data.cards.map(card => [card.code, card]));
+    if (collectionResponse.ok) canEdit = Boolean((await collectionResponse.json()).canEdit);
+    $('owner-warning').hidden = canEdit;
+    const {matcher: built, failed} = await loadIndex(data, {
+      canEdit,
+      onProgress: ({phase, done, total}) => {
+        if (phase === 'download') progress(t('downloadingIndex'), 0);
+        else if (phase === 'build') progress(t('building', {done, total}), done / total);
+        else progress(t('uploading'), 1);
+      },
+    });
+    matcher = built;
+    ready = true;
+    progress(t('ready', {count: matcher.n}) + (failed.length ? ' ' + t('failedImages', {count: failed.length}) : ''));
+    $('start-button').disabled = false;
+    $('start-button').textContent = t('start');
+    if (queue.length) scheduleFlush(0);
+  } catch {
+    progress(t('loadFailed'));
+  }
+}
+$('start-button').onclick = async () => {
+  try { audio ||= new AudioContext(); await audio.resume(); } catch {}
+  $('start-button').disabled = true;
+  if (!await startCamera()) $('start-button').disabled = false;
+  else setHint(t('holdCard'));
+};
+document.addEventListener('visibilitychange', () => { if (!document.hidden) scheduleFlush(0); });
+boot();

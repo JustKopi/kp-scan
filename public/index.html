@@ -1,0 +1,150 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title data-i18n="pageTitle">Riftbound · Card Collection</title><meta name="description" content="Riftbound card collection with quantities and Cardmarket trend prices." data-i18n-content="description"><link rel="stylesheet" href="rift.css"></head><body><header class="masthead">
+  <div class="masthead-inner">
+    <a class="brand" href="./" aria-label="Riftbound card collection" data-i18n-aria-label="brand">
+      <svg class="brand-crest" viewBox="0 0 52 52" fill="none" aria-hidden="true">
+        <defs><linearGradient id="rift-crest" x2="1" y2="1"><stop stop-color="#abedff"/><stop offset=".53" stop-color="#bfabff"/><stop offset="1" stop-color="#ef9ccf"/></linearGradient></defs>
+        <path d="M26 4C32 14 36 19 46 26C36 33 32 38 26 48C20 38 16 33 6 26C16 19 20 14 26 4Z" fill="url(#rift-crest)" fill-opacity=".19" stroke="url(#rift-crest)" stroke-width="1.5"/>
+        <path d="M26 12C28 20 32 24 40 26C32 28 28 32 26 40C24 32 20 28 12 26C20 24 24 20 26 12Z" fill="url(#rift-crest)"/>
+        <path d="M24 26 26 21 28 26 26 31Z" fill="#f5ecff"/>
+      </svg>
+      <span><strong>Riftbound</strong><small data-i18n="collection">Card Collection</small></span>
+    </a>
+    <nav class="nav-actions" aria-label="Collection actions" data-i18n-aria-label="actions">
+      <button class="action-button price-action" id="refresh" type="button" aria-label="Refresh Cardmarket prices" data-i18n-aria-label="refreshLabel" disabled>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10a8.7 8.7 0 1 1 .7 6M3.5 5.5V10H8m4-3v5l3 2"/></svg>
+        <span class="nav-label" data-i18n="refresh">Refresh prices</span><span class="nav-short-label" data-i18n="prices">Prices</span>
+      </button>
+      <a class="action-button scanner-link" href="/scan" aria-label="Open the card scanner" data-i18n-aria-label="scannerLabel">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3m8 0h3a1 1 0 0 1 1 1v3m0 8v3a1 1 0 0 1-1 1h-3m-8 0H5a1 1 0 0 1-1-1v-3"/><rect x="8.5" y="7" width="7" height="10" rx="1.2"/></svg>
+        <span data-i18n="scanner">Scanner</span>
+      </a>
+      <button class="action-button" id="collection-import" type="button" aria-label="Import Riftbuddy JSON" data-i18n-aria-label="importLabel" hidden disabled>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4"/></svg>
+        <span>Import</span>
+      </button>
+      <input type="file" id="collection-file" accept=".json,application/json" hidden>
+      <a class="button export" id="csv-export" href="gyujtemeny.csv" download aria-label="Download collection as CSV" data-i18n-aria-label="exportLabel">
+        <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4"/></svg>
+        <span data-i18n="export">Export collection</span><small>CSV</small>
+      </a>
+      <button class="language-toggle" id="language-toggle" type="button" aria-label="Switch to Hungarian" title="Switch to Hungarian">
+        <span class="language-choice current" lang="en">EN</span><span class="language-choice" lang="hu">HU</span>
+      </button>
+    </nav>
+    <p class="action-status" id="action-status" role="status"></p>
+  </div>
+</header>
+<main>
+<div id="rift-rain" class="rift-rain" data-hero aria-hidden="true"></div>
+<section class="intro" aria-labelledby="collection-title">
+  <img class="hero-art" src="art/champions.png" alt="" width="1052" height="992" fetchpriority="high">
+  <svg class="hero-orbit" viewBox="0 0 660 520" fill="none" aria-hidden="true">
+    <ellipse cx="354" cy="237" rx="297" ry="148" transform="rotate(-24 354 237)" stroke="currentColor" stroke-width="1"/>
+    <path d="M32 355C157 462 539 369 632 155M548 73l14 14-14 14-14-14zM82 375l7 7-7 7-7-7z" stroke="currentColor"/>
+  </svg>
+  <div class="hero-copy">
+    <h1 id="collection-title">
+      <span data-i18n="heroFirst">The Rift</span>
+      <em data-i18n="heroSecond">Collection</em>
+    </h1>
+    <p data-i18n="heroDescription">Browse your cards, explore the artwork, and see what they are worth on Cardmarket.</p>
+    <a class="button hero-button" href="#lapok">
+      <span data-i18n="goToCollection">Browse the collection</span> <span aria-hidden="true">↓</span>
+      <img class="hero-teemo" src="art/teemo.webp" alt="" width="500" height="325">
+    </a>
+  </div>
+  <div class="hero-caption" aria-hidden="true">LEAGUE OF LEGENDS <span>✦</span> RIFTBOUND</div>
+</section>
+<section class="stats" aria-label="Collection overview" data-i18n-aria-label="overview">
+  <div class="stat stat-pieces stat-character"><img class="stat-portrait" src="art/jinx-arcane-zap.webp" alt=""><div><strong id="total">297</strong><small data-i18n="totalCopies">Total copies</small></div></div>
+  <div class="stat stat-cards stat-character"><img class="stat-portrait" src="art/kaisa.webp" alt=""><div><strong id="unique">128</strong><small data-i18n="distinct">Unique cards</small></div></div>
+  <div class="stat stat-foil stat-character"><img class="stat-portrait" src="art/ahri.webp" alt=""><div><strong id="split">240 / 57</strong><small data-i18n="finishCopies">Normal / foil copies</small></div></div>
+  <button type="button" class="stat stat-value currency-panel" id="total-currency" aria-label="Collection value, HUF view" data-i18n-aria-label="totalCurrency" aria-pressed="false" disabled>
+    <span class="currency-portrait" aria-hidden="true"><img src="art/gangplank.webp" alt=""><img class="gangplank-gold" src="art/gangplank-gold.webp" alt=""></span>
+    <span><strong id="value">—</strong><small id="value-label" data-i18n="trendValue">Cardmarket trend value</small></span>
+    <small class="currency-hint" aria-hidden="true">⇄ HUF</small>
+  </button>
+</section><section id="lapok" class="collection" aria-labelledby="cards-title">
+<div class="collection-heading"><div><div class="eyebrow"><span class="diamond"></span> <span data-i18n="myCollection">My collection</span></div><h2 id="cards-title" data-i18n="cards">Cards</h2></div><div class="view-switch" role="group" aria-label="Card view" data-i18n-aria-label="views"><button class="tab" id="list" aria-controls="content" aria-pressed="false" disabled data-i18n="list">☷ List</button> <button class="tab active" id="gallery" aria-controls="content" aria-pressed="true" disabled data-i18n="gallery">▦ Gallery</button></div></div>
+<div class="price-check"><div id="price-check"></div><div id="exchange-rate"></div></div>
+<div class="toolbar">
+  <input id="search" class="search" type="search" placeholder="Name, code, or text…" data-i18n-placeholder="searchPlaceholder" aria-label="Search cards" data-i18n-aria-label="search">
+  <label class="filter-series"><span data-i18n="set">Set</span><select id="series" aria-label="Set" data-i18n-aria-label="set"><option value="" data-i18n="allSets">All sets</option></select></label>
+  <select id="rarity" aria-label="Rarity" data-i18n-aria-label="rarity"><option value="" data-i18n="allRarities">All rarities</option></select>
+  <select id="sort" aria-label="Sort order" data-i18n-aria-label="sort"><option value="code" data-i18n="byNumber">Card number</option><option value="name" data-i18n="byName">Name</option><option value="quantity" data-i18n="byQuantity">Quantity ↓</option><option value="value" data-i18n="byValue">Total value ↓</option><option value="price" data-i18n="byPrice">Unit price ↓</option></select>
+</div>
+<div class="icon-filters">
+  <div class="rune-filter-slot">
+    <img class="rumble" src="art/rumble-full.webp" alt="">
+    <div class="filter-block filter-runes">
+      <span class="filter-label" id="rune-filter-label" data-i18n="runes">Runes</span>
+      <div class="filter-options rune-options" id="domain" role="group" aria-labelledby="rune-filter-label"></div>
+    </div>
+  </div>
+  <div class="filter-block filter-types">
+    <span class="filter-label" id="type-filter-label" data-i18n="cardType">Card type</span>
+    <div class="filter-options" id="type" role="group" aria-labelledby="type-filter-label"></div>
+  </div>
+  <div class="filter-block filter-finishes">
+    <span class="filter-label" id="finish-filter-label" data-i18n="finish">Finish</span>
+    <div class="filter-options finish-options" id="finish" role="group" aria-labelledby="finish-filter-label"></div>
+  </div>
+</div>
+<div class="meta" role="status">
+  <p id="results" data-i18n="loading">Loading your collection…</p>
+  <div class="result-stats" id="result-stats" aria-label="Results overview" data-i18n-aria-label="resultsOverview" hidden>
+    <div class="stat stat-cards stat-character"><img class="stat-portrait" src="art/kaisa.webp" alt=""><div><strong id="result-count"></strong><small data-i18n="distinct">Unique cards</small></div></div>
+    <div class="stat stat-pieces stat-character"><img class="stat-portrait" src="art/jinx-arcane-zap.webp" alt=""><div><strong id="result-quantity"></strong><small data-i18n="copies">Copies</small></div></div>
+    <button type="button" class="stat stat-value currency-panel" id="results-currency" aria-label="Results value, HUF view" data-i18n-aria-label="resultCurrency" aria-pressed="false" disabled>
+      <span class="currency-portrait" aria-hidden="true"><img src="art/gangplank.webp" alt=""><img class="gangplank-gold" src="art/gangplank-gold.webp" alt=""></span>
+      <span><strong id="result-value"></strong><small id="result-value-label" data-i18n="resultValue">Results value</small></span>
+      <small class="currency-hint" aria-hidden="true">⇄ HUF</small>
+    </button>
+  </div>
+</div>
+<div id="content" aria-busy="true">
+  <div class="grid loading-grid" aria-hidden="true">
+    <div class="tile skeleton"><span class="skeleton-art"></span><span class="skeleton-line"></span><span class="skeleton-line short"></span></div>
+    <div class="tile skeleton"><span class="skeleton-art"></span><span class="skeleton-line"></span><span class="skeleton-line short"></span></div>
+    <div class="tile skeleton"><span class="skeleton-art"></span><span class="skeleton-line"></span><span class="skeleton-line short"></span></div>
+    <div class="tile skeleton"><span class="skeleton-art"></span><span class="skeleton-line"></span><span class="skeleton-line short"></span></div>
+  </div>
+</div>
+</section>
+<footer>
+  <div id="date"></div>
+  <p data-i18n="aboutPrices">Values use Cardmarket normal and foil trend prices. HUF estimates use the latest European Central Bank EUR/HUF reference rate, rounded to whole forints.</p>
+  <details>
+    <summary data-i18n="sources">Data sources and price updates</summary>
+    <p><span data-i18n="catalogSource">Card catalog and finishes</span>: <a href="https://api.dotgg.gg/cgfw/getcards?game=riftbound" target="_blank" rel="noopener">DotGG</a><span data-i18n="footerPrices">. Prices: </span><a href="https://downloads.s3.cardmarket.com/productCatalog/priceGuide/price_guide_22.json" target="_blank" rel="noopener" data-i18n="cardmarketGuide">Cardmarket price guide</a><span data-i18n="footerRate">. Exchange rate: </span><a href="https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/eurofxref-graph-huf.en.html" target="_blank" rel="noopener" data-i18n="ecb">ECB EUR/HUF</a><span data-i18n="footerInterval">. The site checks for updates every 12 hours.</span></p>
+    <p data-i18n="aboutImport">Importing a Riftbuddy JSON file updates quantities for the cards it contains. Other cards stay in your collection. Imports are saved to your signed-in account.</p>
+    <p><span data-i18n="credits">Cards and illustrations by Riot Games. Power, Might, and Exhaust icons: </span><a href="https://github.com/openriftapp/openrift/tree/main/apps/web/public/images/glyphs" target="_blank" rel="noopener" data-i18n="openriftIcons">OpenRift icon source</a><span data-i18n="fanSite">. Unofficial fan site.</span></p>
+  </details>
+</footer></main><dialog id="modal" aria-labelledby="card-title">
+  <button class="close" id="close" type="button" autofocus><span data-i18n="close">Close</span> <span aria-hidden="true">×</span></button>
+  <div id="detail"></div>
+</dialog>
+<dialog id="image-viewer" aria-labelledby="viewer-title">
+  <div class="viewer-bar">
+    <h2 id="viewer-title"></h2>
+    <button class="close" id="close-viewer" type="button" autofocus><span data-i18n="closeImage">Close image</span> <span aria-hidden="true">×</span></button>
+  </div>
+  <div class="viewer-stage"><img id="viewer-image" alt=""></div>
+</dialog>
+<div id="chronobreak" aria-hidden="true">
+  <div class="chrono-halo"></div>
+  <svg class="chrono-dial" viewBox="0 0 280 280" fill="none" aria-hidden="true">
+    <circle cx="140" cy="140" r="122" stroke="currentColor" stroke-width="2" stroke-dasharray="3 11"/>
+    <circle cx="140" cy="140" r="109" stroke="currentColor" stroke-opacity=".55"/>
+    <path d="M36 108a109 109 0 1 1 39 120M36 108l-10-21m10 21 23-6" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+    <path d="M140 77v63l-34 31" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+  </svg>
+  <span>CHRONOBREAK</span>
+</div>
+<button type="button" id="back-to-top" class="back-to-top" aria-label="Back to top" data-i18n-aria-label="backToTop">
+  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M6 5h12m-6 14V9m-5 5 5-5 5 5"/>
+  </svg>
+  <span data-i18n="backToTop">Back to top</span>
+</button>
+<script type="module" src="app.js"></script></body></html>
