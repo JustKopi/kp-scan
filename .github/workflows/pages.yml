@@ -36,6 +36,9 @@ jobs:
         run: npm run build
         env:
           PREVIOUS_SITE: https://justkopi.github.io/kp-scan/
+      - name: Recognition self-test on the real card images
+        run: node scripts/selftest.mjs
+        continue-on-error: true
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
