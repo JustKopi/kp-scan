@@ -1,38 +1,178 @@
-import {cp, mkdir, readFile, readdir, rm, writeFile} from 'node:fs/promises';
-import {extname, join} from 'node:path';
+// Builds the static GitHub Pages site into _site/:
+//   - data/catalog.json  Riftbound card catalogue (DotGG)
+//   - data/prices.json   Cardmarket trend prices for those cards + ECB EUR/HUF rate
+//   - data/index.json + data/index.bin  recognition index computed from the real card images
+// Offline test mode: SOURCE_DIR=<dir with catalog.json and cards/*.webp> npm run build
+import {cp, mkdir, readFile, rm, writeFile, stat} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import sharp from 'sharp';
+import {DESCRIPTOR_VERSION, DIM, Matcher, referenceEntries} from '../public/scan/core.js';
 
-const mime = {
-  '.html': 'text/html; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.csv': 'text/csv; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.webp': 'image/webp',
-};
+const OUT = '_site';
+const CACHE = process.env.IMAGE_CACHE || '.cache/images';
+const SOURCE_DIR = process.env.SOURCE_DIR || '';
+const CATALOG_API = 'https://api.dotgg.gg/cgfw/getcards?game=riftbound';
+const PRICE_GUIDE = 'https://downloads.s3.cardmarket.com/productCatalog/priceGuide/price_guide_22.json';
+const ECB = 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml';
+const PREVIOUS_SITE = process.env.PREVIOUS_SITE || ''; // fallback for prices if a source is down
+const IMAGE_HOSTS = [/(^|\.)dotgg\.gg$/, /^cmsassets\.rgpub\.io$/];
 
-async function assets(directory, prefix = '') {
-  const files = [];
-  for (const entry of await readdir(directory, {withFileTypes: true})) {
-    const path = join(directory, entry.name);
-    const route = prefix + '/' + entry.name;
-    if (entry.isDirectory()) {
-      files.push(...await assets(path, route));
-      continue;
+const log = (...args) => console.log('[build]', ...args);
+
+async function fetchRetry(url, {tries = 4, timeout = 30000, as = 'json'} = {}) {
+  let last;
+  for (let attempt = 1; attempt <= tries; attempt++) {
+    try {
+      const response = await fetch(url, {signal: AbortSignal.timeout(timeout), headers: {'User-Agent': 'kp-scan site builder'}});
+      if (!response.ok) throw new Error(url + ' → HTTP ' + response.status);
+      return as === 'json' ? await response.json() : as === 'text' ? await response.text() : Buffer.from(await response.arrayBuffer());
+    } catch (error) {
+      last = error;
+      await new Promise(r => setTimeout(r, 800 * attempt));
     }
-    const type = mime[extname(entry.name)];
-    if (!type) throw new Error('Unknown asset type: ' + path);
-    const binary = type === 'image/png' || type === 'image/webp';
-    files.push([route, {type, binary, body: await readFile(path, binary ? 'base64' : 'utf8')}]);
   }
-  return files;
+  throw last;
 }
 
-const source = await readFile('worker/index.js', 'utf8');
-const assetMap = Object.fromEntries(await assets('public'));
-await rm('dist', {recursive: true, force: true});
-await mkdir('dist/server', {recursive: true});
-await mkdir('dist/.openai', {recursive: true});
-await cp('.openai/hosting.json', 'dist/.openai/hosting.json');
-await writeFile('dist/server/index.js', 'const staticAssets = ' + JSON.stringify(assetMap) + ';\n' + source);
+/* ---------- catalogue ---------- */
+const finishes = JSON.parse(await readFile('public/finishes.json', 'utf8'));
+
+function catalogEntry(row) {
+  const cmid = /^\d+$/.test(String(row.cmid ?? '')) ? String(row.cmid) : '';
+  const link = String(row.cmurl || '');
+  const types = Array.isArray(row.type) ? row.type : [row.type].filter(Boolean);
+  const flags = finishes[row.id] || [];
+  const flag = (value, fallback) => value === '1' || value === 1 || value === true ? true
+    : value === '0' || value === 0 || value === false ? false : fallback;
+  return {
+    code: String(row.id).trim(),
+    name: String(row.name || ''),
+    type: types.join(' / '),
+    supertype: row.supertype || undefined,
+    domain: Array.isArray(row.color) ? row.color : [],
+    rarity: row.rarity || '',
+    text: String(row.effect || '').replace(/<[^>]+>/g, ' '),
+    image: String(row.image || ''),
+    cmid,
+    cmName: String(row.name || ''),
+    url: link.startsWith('https://www.cardmarket.com/') ? link
+      : cmid ? 'https://www.cardmarket.com/en/Riftbound/Products?idProduct=' + cmid : null,
+    hasNormal: flag(row.hasNormal, flags[0]),
+    hasFoil: flag(row.hasFoil, flags[1]),
+  };
+}
+
+async function loadCatalog() {
+  const rows = SOURCE_DIR ? JSON.parse(await readFile(SOURCE_DIR + '/catalog.json', 'utf8')) : await fetchRetry(CATALOG_API, {timeout: 60000});
+  if (!Array.isArray(rows)) throw new Error('Catalogue is not an array');
+  const seen = new Set();
+  const cards = [];
+  for (const row of rows) {
+    if (!row?.id || !(Array.isArray(row.type) ? row.type.length : row.type)) continue;
+    const card = catalogEntry(row);
+    if (!card.image || seen.has(card.code.toUpperCase())) continue;
+    seen.add(card.code.toUpperCase());
+    cards.push(card);
+  }
+  if (cards.length < 50 && !SOURCE_DIR) throw new Error('Catalogue suspiciously small: ' + cards.length);
+  const version = createHash('sha256').update(cards.map(c => c.code + '|' + c.image).sort().join('\n')).digest('hex').slice(0, 16);
+  return {fetchedAt: new Date().toISOString(), version, cards};
+}
+
+/* ---------- prices ---------- */
+async function loadPrices(catalog) {
+  const wanted = new Set(catalog.cards.map(card => card.cmid).filter(Boolean));
+  try {
+    if (SOURCE_DIR) throw new Error('offline');
+    const [guide, xml] = await Promise.all([fetchRetry(PRICE_GUIDE, {timeout: 90000}), fetchRetry(ECB, {as: 'text'}).catch(() => '')]);
+    if (!Array.isArray(guide.priceGuides)) throw new Error('price guide shape');
+    const prices = {};
+    for (const p of guide.priceGuides) {
+      const id = String(p.idProduct);
+      if (wanted.has(id)) prices[id] = [p.trend ?? null, p['trend-foil'] ?? null];
+    }
+    const date = xml.match(/\btime=['"](\d{4}-\d{2}-\d{2})['"]/)?.[1];
+    const huf = Number(xml.match(/\bcurrency=['"]HUF['"]\s+rate=['"]([\d.]+)['"]/)?.[1]);
+    return {createdAt: guide.createdAt, checkedAt: new Date().toISOString(),
+      exchangeRate: date && huf > 0 ? {date, huf} : null, prices};
+  } catch (error) {
+    log('prices unavailable:', error.message);
+    if (PREVIOUS_SITE) {
+      try { return await fetchRetry(PREVIOUS_SITE + 'data/prices.json', {tries: 2}); } catch {}
+    }
+    return {createdAt: null, checkedAt: new Date().toISOString(), exchangeRate: null, prices: {}};
+  }
+}
+
+/* ---------- recognition index ---------- */
+async function imageBytes(card) {
+  const name = card.code.replace(/[^\w-]/g, '_');
+  if (SOURCE_DIR) return readFile(SOURCE_DIR + '/cards/' + card.image.split('/').pop());
+  const cached = `${CACHE}/${name}-${createHash('sha1').update(card.image).digest('hex').slice(0, 10)}`;
+  if (existsSync(cached) && (await stat(cached)).size > 0) return readFile(cached);
+  const url = new URL(card.image);
+  if (url.protocol !== 'https:' || !IMAGE_HOSTS.some(host => host.test(url.hostname))) throw new Error('image host ' + url.hostname);
+  const bytes = await fetchRetry(url.href, {as: 'buffer', timeout: 30000});
+  await writeFile(cached, bytes);
+  return bytes;
+}
+
+async function decode(bytes) {
+  const meta = await sharp(bytes).metadata();
+  const portrait = meta.width <= meta.height;
+  const {data, info} = await sharp(bytes).flatten({background: '#000'}).ensureAlpha()
+    .resize(portrait ? 120 : 168, portrait ? 168 : 120, {fit: 'fill'}).raw().toBuffer({resolveWithObject: true});
+  return {data: new Uint8ClampedArray(data.buffer, data.byteOffset, data.length), width: info.width, height: info.height};
+}
+
+async function buildIndex(catalog) {
+  await mkdir(CACHE, {recursive: true});
+  const entries = [];
+  const failed = [];
+  const queue = [...catalog.cards];
+  let done = 0;
+  await Promise.all(Array.from({length: 8}, async () => {
+    while (queue.length) {
+      const card = queue.shift();
+      try {
+        entries.push(...referenceEntries(card.code, await decode(await imageBytes(card))));
+      } catch (error) {
+        failed.push(card.code);
+        log('image failed', card.code, error.message);
+      }
+      if (++done % 100 === 0) log(`images ${done}/${catalog.cards.length}`);
+    }
+  }));
+  if (failed.length > catalog.cards.length * 0.2 && !SOURCE_DIR) throw new Error(`Too many images failed: ${failed.length}`);
+  const order = new Map(catalog.cards.map((card, i) => [card.code, i]));
+  entries.sort((a, b) => order.get(a.code) - order.get(b.code));
+  const matcher = new Matcher(entries);
+  const groups = matcher.computeGroups();
+  const bin = Buffer.alloc(entries.length * DIM);
+  entries.forEach((entry, i) => bin.set(new Uint8Array(entry.d.buffer, entry.d.byteOffset, DIM), i * DIM));
+  const meta = {
+    format: 'kopi-scan-index', descriptorVersion: DESCRIPTOR_VERSION, dim: DIM,
+    version: createHash('sha256').update(bin).digest('hex').slice(0, 12),
+    catalogVersion: catalog.version, builtAt: new Date().toISOString(),
+    codes: entries.map(entry => entry.code), groups, failed,
+  };
+  return {meta, bin};
+}
+
+/* ---------- site ---------- */
+const started = Date.now();
+const catalog = await loadCatalog();
+log(`catalogue: ${catalog.cards.length} cards`);
+const [prices, index] = await Promise.all([loadPrices(catalog), buildIndex(catalog)]);
+log(`prices: ${Object.keys(prices.prices).length} cards · index: ${index.meta.codes.length} images, ${index.meta.failed.length} failed, ${Object.keys(index.meta.groups).length} look-alike groups`);
+
+await rm(OUT, {recursive: true, force: true});
+await cp('public', OUT, {recursive: true});
+await mkdir(OUT + '/data', {recursive: true});
+await writeFile(OUT + '/data/catalog.json', JSON.stringify(catalog));
+await writeFile(OUT + '/data/prices.json', JSON.stringify(prices));
+await writeFile(OUT + '/data/index.json', JSON.stringify(index.meta));
+await writeFile(OUT + '/data/index.bin', index.bin);
+await writeFile(OUT + '/.nojekyll', '');
+log(`done in ${((Date.now() - started) / 1000).toFixed(1)}s → ${OUT}/`);

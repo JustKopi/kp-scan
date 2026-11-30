@@ -3,7 +3,7 @@ import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
 const require = createRequire('/opt/npm-tools/node_modules/');
 const {chromium} = require('playwright');
-const BASE = 'http://localhost:8787';
+const BASE = 'http://localhost:8080/kp-scan';
 const video = JSON.parse(readFileSync('/home/claude/synth/video.json'));
 const browser = await chromium.launch({executablePath: '/usr/bin/google-chrome', args: [
   '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream',
@@ -14,7 +14,7 @@ const logs = [];
 page.on('console', m => logs.push(m.type() + ': ' + m.text()));
 page.on('pageerror', e => logs.push('pageerror: ' + e.message));
 await page.addInitScript(() => localStorage.setItem('kopi-scan-settings', JSON.stringify({debug: true})));
-await page.goto(BASE + '/scan');
+await page.goto(BASE + '/scan.html');
 let t = Date.now();
 await page.waitForFunction(() => !document.getElementById('start-button').disabled, null, {timeout: 240000});
 console.log('index ready in', ((Date.now() - t) / 1000).toFixed(1) + 's:', await page.textContent('#progress-text'));
@@ -30,5 +30,10 @@ console.log('expected', video.sequence.map((c, i) => c + (video.foil[i] ? '*' : 
 console.log('scanned ', scanned.join(' '));
 await page.waitForTimeout(1500);
 console.log('sync:', await page.textContent('#sync-status'));
+await page.goto(BASE + '/');
+await page.waitForSelector('#content .tile');
+await page.fill('#search', 'SYN-021');
+await page.waitForTimeout(300);
+console.log('collection shows SYN-021:', await page.textContent('#content .tile .tile-count').catch(() => 'missing'), '| total', await page.textContent('#total'));
 console.log(logs.filter(l => !l.startsWith('debug')).slice(0, 10).join('\n'));
 await browser.close();

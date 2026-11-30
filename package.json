@@ -1,9 +1,12 @@
 {
-  "name": "kopi-riftbound",
+  "name": "kp-scan",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "validate": "node --check dist/server/index.js"
+    "serve": "node scripts/serve.mjs"
+  },
+  "devDependencies": {
+    "sharp": "^0.34.5"
   }
 }

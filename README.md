@@ -1,41 +1,40 @@
-# Kopi Riftbound – gyűjtemény + kártyaszkenner (v22)
+# kp-scan – Riftbound gyűjtemény és kártyaszkenner
 
-## Mi változott a v21-hez képest
+**Oldal:** https://justkopi.github.io/kp-scan/ · **Szkenner:** https://justkopi.github.io/kp-scan/scan.html
 
-- **Új: `/scan` oldal.** Telefonos kártyaszkenner, a felismerés a telefonon fut, szerver nélkül.
-  - **Egyesével (alapértelmezett):** tartsd a lapot a keretbe. ~0,2 mp után pittyen, és a lap már bent is van a gyűjteményben. Ezután jöhet a következő. Ugyanazt a lapot újra beolvassa, ha közben kivetted a keretből, így a duplikátumok is számolódnak.
-  - **Több lap:** fotó az asztalon szétterített lapokról. Minden lapot számozott keret jelöl: zöld = felismerve, sárga = nem biztos (koppints a helyesre), piros = nem ismerte fel (szkenneld külön). A „Hozzáadás” gomb egyszerre veszi fel az összeset.
-  - **Foil:** Auto / Normál / Foil kapcsoló. Ha egy lapnak csak foil vagy csak normál változata létezik, az automatikus. Az Auto mód a csillogásból becsül, ez **kísérleti** (lásd lent). Minden beolvasott lapnál egy koppintással átállítható.
-  - A menet listájában minden lap visszavonható (↶), és cserélhető a hasonló változatára (pl. promó ↔ alap).
-  - Kézi keresés 🔍 arra az esetre, ha egy lap egyáltalán nem ismerhető fel.
-  - A mentés sorban áll, és újrapróbálkozik. Ha elmegy a net, semmi nem vész el, és a duplán elküldött műveletek sem számolódnak kétszer.
-- **Gyűjtemény oldal:** Szkenner gomb a fejlécben. A lap részleteinél a tulajdonos +/− gombbal javíthatja a darabszámot. A nyelv magyar, ha a telefon magyar.
-- **Backend (worker/index.js) újraírva:** katalógus-gyorsítótár, képproxy, felismerési index tárolása, idempotens darabszám-műveletek (`/api/collection/apply`). A Riftbuddy import továbbra is működik.
+## Hogyan működik
 
-## Telepítés
+- **Statikus oldal a GitHub Pages-en, szerver nélkül.** A gyűjtemény a böngészőben, az adott eszközön tárolódik (localStorage). Első megnyitáskor a v21-es gyűjteményből indul (`public/data.json`).
+- A **GitHub Action** (`.github/workflows/pages.yml`) minden push után és naponta egyszer:
+  1. letölti a teljes Riftbound katalógust (DotGG),
+  2. letölti az összes kártyaképet, és kiszámolja belőlük a **felismerési indexet** (`data/index.bin`),
+  3. letölti a Cardmarket trendárakat és az ECB EUR/HUF árfolyamot,
+  4. kiteszi az egészet a Pages-re.
 
-Ugyanúgy, mint eddig: a projekt fájljait le kell cserélni, majd
+  Az új kártyák és az árak így maguktól frissülnek.
+- **A felismerés a telefonon fut** (`public/scan/core.js`). Az oldal egyszer letölti az indexet (pár MB), utána minden helyben történik.
+
+## Szkenner
+
+- **Egyesével (alapértelmezett):** tartsd a lapot a keretbe. Pittyen, és a lap már bent is van. Ugyanazt a lapot újra beolvassa, ha közben kivetted a keretből.
+- **Több lap:** fotó az asztalra kirakott lapokról. Minden lapot számozott keret jelöl: zöld = felismerve, sárga = nem biztos (koppints a helyesre), piros = nem ismerte fel (szkenneld külön). Ehhez az OpenCV.js a jsDelivr CDN-ről töltődik be.
+- **Foil:** Auto / Normál / Foil. Az Auto kísérleti, de minden beolvasott lapnál egy koppintással javítható.
+- Van visszavonás, változatcsere (promó ↔ alap) és kézi keresés.
+
+## Más eszköz, biztonsági mentés
+
+Az oldal alján lehet letölteni a biztonsági mentést (JSON). Egy másik eszközön az **Import** gombbal tölthető be. Az Import a Riftbuddy JSON exportot is elfogadja.
+
+## Helyi futtatás
 
 ```
-npm run build
-npm run validate
+npm ci
+npm run build      # valódi adatok letöltése és az index számolása (net kell hozzá)
+npm run serve      # http://localhost:8080/kp-scan/
 ```
 
-és telepíteni ugyanarra a ChatGPT Sites projektre (`.openai/hosting.json` változatlan). A `COLLECTION_OWNER_EMAIL` környezeti változóra ugyanúgy szükség van.
+Net nélkül, a szintetikus tesztlapokkal: `SOURCE_DIR=<mappa catalog.json + cards/> npm run build` (generátor: `tests/synth/`).
 
-**Adatok:** a meglévő gyűjtemény (`collections/shared.json`) érintetlen marad. Az első módosításkor átmásolódik az új `collections/shared-v2.json` kulcsra. Ha vissza kell állni a v21-re, a régi adat megvan, csak az azóta beolvasott lapok hiányoznak belőle.
+## Első beállítás (egyszer)
 
-## Első indítás
-
-A szkenner első megnyitásakor (bejelentkezett tulajdonosként, lehetőleg wifin) a telefon egyszer letölti az összes kártyaképet, és felismerési adatot készít belőlük. ~1000 lapnál ez pár perc lehet. Az eredmény felkerül a szerverre, így minden további eszköz és megnyitás azonnal indul. Új szett megjelenésekor csak az új lapokat dolgozza fel.
-
-## Fontos tudnivalók
-
-- **Valódi lapokkal még nem tesztelt.** A felismerést mesterséges lapokon és szimulált kameraképeken mértem (dőlés, rossz fény, színeltolódás, tükröződés, homály). Egyesével 12/12 lap jó volt egy videós végigszkennelésben, fotónként 95% körül, téves elfogadás nélkül. Több lapos fotón a megtalált lapok 100%-át ismerte fel, a lapok kb. 96%-át találta meg. Valódi Riftbound lapokkal más lehet. Ha sok a „nem ismerem fel” vagy a téves találat, a ⚙ menüben a **Felismerési szigor** állítható, a **Pontszámok mutatása** pedig segít belőni.
-- **Foil-felismerés:** a szimulált foilokat elkapta, de a normál lapok kb. 10%-át is foilnak nézte. A valódi foil csillogása más, ezért ez a legbizonytalanabb rész. Ha zavar, használd a Normál/Foil kapcsolót. A ⚙ menüben a küszöb is állítható.
-- **Több lap mód:** az OpenCV.js-t a jsDelivr CDN-ről tölti be (~9 MB, csak ebben a módban). Ha a tárhely biztonsági beállításai tiltják a külső szkriptet, a több lap mód hibát jelez, az egyesével mód ettől függetlenül működik.
-- A kamera csak HTTPS-en működik (a chatgpt.site az). iPhone-on Safari 16.4+ ajánlott.
-
-## Tesztek (fejlesztéshez, nem kell a telepítéshez)
-
-A `tests/` mappában vannak: helyi szerver memóriás R2-vel (`dev-server.mjs`), pontosságmérés (`accuracy.mjs`, `multi.mjs`), böngészős tesztek kamuvideóval (`e2e-*.mjs`) és a szintetikus lapgenerátor (`tests/synth/`). Ezekhez `sharp`, `@techstark/opencv-js` és `playwright` kell.
+GitHub → a repó **Settings → Pages → Build and deployment → Source: GitHub Actions**. Utána az **Actions** fülön a „Build and deploy site” újrafuttatható, vagy elég egy push.

@@ -5,7 +5,7 @@ const browser = await chromium.launch({executablePath: '/usr/bin/google-chrome'}
 const page = await browser.newPage({viewport: {width: 390, height: 844}, deviceScaleFactor: 2, isMobile: true});
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
-await page.goto('http://localhost:8787/');
+await page.goto('http://localhost:8080/kp-scan/');
 await page.waitForSelector('#content .tile');
 console.log('total', await page.textContent('#total'), 'unique', await page.textContent('#unique'), 'import visible', await page.isVisible('#collection-import'));
 await page.fill('#search', 'VEN-001');

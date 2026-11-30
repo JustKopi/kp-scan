@@ -1,4 +1,5 @@
 import {messages} from './i18n.js';
+import * as store from './store.js';
 
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));let data,cards,view='gallery';
 const formats = Object.fromEntries([['en', 'en-GB'], ['hu', 'hu-HU']].map(([lang, locale]) => [lang, {
@@ -448,8 +449,6 @@ function copyEditor(card) {
     <p class="copy-status" role="status"></p></div>`;
 }
 
-const opId = () => (crypto.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/[^\w-]/g, '');
-
 function bindCopyEditor(card) {
   const editor = $('detail').querySelector('.copy-editor');
   if (!editor) return;
@@ -461,11 +460,8 @@ function bindCopyEditor(card) {
     for (const b of editor.querySelectorAll('button')) b.disabled = true;
     status.textContent = t('savingCopies');
     try {
-      const result = await api('/api/collection/apply', {
-        method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ops: [{opId: opId(), code: card.code, finish, delta: Number(button.dataset.step)}]}),
-      });
-      for (const changed of result.cards) mergeCard(changed);
+      await store.applyOps([{code: card.code, finish, delta: Number(button.dataset.step)}]);
+      mergeCard({...card, ...await store.counts(card.code)});
       const updated = cards.find(item => item.id === card.id) || {...card, normal: 0, foil: 0};
       showCardDetail(updated);
       $('detail').querySelector('.copy-status').textContent = t('savedCopies');
@@ -511,27 +507,20 @@ let priceSnapshot;
 let animationTimer;
 const priceCheckInterval = 12 * 60 * 60 * 1000;
 
-async function api(path, options) {
-  const response = await fetch(path, {...options, cache: 'no-store'});
-  const result = await response.json();
-  if (!response.ok) throw Object.assign(new Error(), {code: result.code, details: result.details});
-  return result;
-}
-
+// prices.json (built daily by the GitHub Action): {createdAt, checkedAt, exchangeRate, prices: {cmid: [trend, trendFoil]}}
 function applyPrices(snapshot, force = false) {
-  if (snapshot.kind !== 'cardmarket-trend' || !Array.isArray(snapshot.guide?.priceGuides)) {
+  if (!snapshot?.prices || typeof snapshot.prices !== 'object') {
     throw Object.assign(new Error(), {code: 'invalidGuide'});
   }
   if (!force && priceSnapshot && Date.parse(snapshot.checkedAt) < Date.parse(priceSnapshot.checkedAt)) return;
   priceSnapshot = snapshot;
   if (snapshot.exchangeRate?.huf > 0) exchangeRate = snapshot.exchangeRate;
-  const prices = new Map(snapshot.guide.priceGuides.map(entry => [String(entry.idProduct), entry]));
   for (const card of cards) {
-    const price = prices.get(card.cmid);
-    card.normalPrice = card.hasNormal !== false && price?.trend > 0 ? price.trend : null;
-    card.foilPrice = card.hasFoil !== false && price?.['trend-foil'] > 0 ? price['trend-foil'] : null;
+    const [trend, trendFoil] = snapshot.prices[card.cmid] || [];
+    card.normalPrice = card.hasNormal !== false && trend > 0 ? trend : null;
+    card.foilPrice = card.hasFoil !== false && trendFoil > 0 ? trendFoil : null;
   }
-  data.priceDate = snapshot.guide.createdAt;
+  data.priceDate = snapshot.createdAt;
   renderPriceStatus();
   render();
 }
@@ -556,7 +545,7 @@ function actionError(error) {
 }
 
 async function syncPrices() {
-  try { applyPrices(await api('/api/prices')); }
+  try { applyPrices(await store.loadPrices()); }
   catch { /* Keep the last available trend prices if the request fails. */ }
 }
 
@@ -583,7 +572,7 @@ $('refresh').onclick = async () => {
   clearTimeout(animationTimer);
   effect.dataset.state = 'rewind';
   try {
-    applyPrices(await api('/api/prices/refresh', {method: 'POST'}));
+    applyPrices(await store.loadPrices(), true);
     effect.dataset.state = 'release';
     showActionStatus(() => t('pricesUpdated'), true);
   } catch (error) {
@@ -616,10 +605,8 @@ $('collection-file').onchange = async event => {
   showActionStatus(() => t('readingImport'));
   try {
     if (file.size > 2000000) throw Object.assign(new Error(), {code: 'fileTooLarge'});
-    const result = await api('/api/collection/import', {
-      method: 'POST', headers: {'Content-Type': 'application/json'}, body: await file.text(),
-    });
-    cards = result.cards;
+    const result = await store.importRiftbuddy(await file.text());
+    cards = (await store.loadCollection()).cards;
     refreshFilterOptions();
     if (priceSnapshot) applyPrices(priceSnapshot);
     else render();
@@ -630,6 +617,7 @@ $('collection-file').onchange = async event => {
         t('importRemoved', {count: result.removed}),
       ];
       if (result.skipped) summary.push(t('importSkipped', {count: result.skipped}));
+      if (result.unknown?.length) summary.push(t('importUnknown', {count: result.unknown.length}));
       return t('imported') + ' · ' + summary.join(' · ');
     }, true);
     animateView(4);
@@ -639,6 +627,15 @@ $('collection-file').onchange = async event => {
     $('collection-import').disabled = false;
   }
 };
+
+$('backup-export').addEventListener('click', async () => {
+  const url = URL.createObjectURL(new Blob([await store.exportBackup()], {type: 'application/json'}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'riftbound-gyujtemeny-' + new Date().toISOString().slice(0, 10) + '.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
 
 $('csv-export').addEventListener('click', event => {
   if (!cards) return;
@@ -665,7 +662,7 @@ function rainImages(collection) {
 async function startCardRain(collection) {
   let images = rainImages(collection);
   if (images.length < 50) {
-    const original = await api('/data.json');
+    const original = await (await fetch('data.json')).json();
     images = [...new Set([...images, ...rainImages(original.cards)])];
   }
 
@@ -702,12 +699,7 @@ async function startCardRain(collection) {
 
 async function loadCollection() {
   try {
-    try {
-      data = await api('/api/collection');
-    } catch {
-      data = await api('/data.json');
-      showActionStatus(() => t('originalCollection'), true);
-    }
+    data = await store.loadCollection();
     cards = data.cards;
     void startCardRain(cards).catch(() => {});
     refreshFilterOptions();
@@ -715,7 +707,7 @@ async function loadCollection() {
     $('list').disabled = false;
     $('gallery').disabled = false;
     $('refresh').disabled = false;
-    canEdit = data.canEdit === true;
+    canEdit = true; // the collection is stored on this device
     $('collection-import').hidden = !canEdit;
     $('collection-import').disabled = !canEdit;
     animateView(4);

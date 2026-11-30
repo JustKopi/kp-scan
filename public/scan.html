@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#090e25">
 <title>Riftbound · Szkenner</title>
-<link rel="stylesheet" href="/scan.css">
+<link rel="stylesheet" href="scan.css">
 </head>
 <body>
 <header class="bar">
-  <a class="back" href="/" data-t="back">← Gyűjtemény</a>
+  <a class="back" href="./" data-t="back">← Gyűjtemény</a>
   <div class="modes" role="tablist">
     <button type="button" role="tab" id="mode-single" aria-selected="true" data-t="modeSingle">Egyesével</button>
     <button type="button" role="tab" id="mode-multi" aria-selected="false" data-t="modeMulti">Több lap</button>
@@ -32,7 +32,6 @@
       <div class="progress" id="progress" hidden><span id="progress-bar"></span></div>
       <p class="small" id="progress-text"></p>
       <button type="button" class="primary" id="start-button" disabled data-t="preparing">Előkészítés…</button>
-      <p class="warn" id="owner-warning" hidden data-t="ownerOnly">Megtekintő módban vagy: a felismerés működik, de menteni csak a gyűjtemény tulajdonosa tud. Jelentkezz be.</p>
     </div>
   </section>
 
@@ -89,7 +88,6 @@
     <input type="range" id="set-foil" min="0.05" max="0.6" step="0.01"><output id="out-foil"></output></label>
   <label class="check"><input type="checkbox" id="set-sound"> <span data-t="sound">Hang</span></label>
   <label class="check"><input type="checkbox" id="set-debug"> <span data-t="debug">Pontszámok mutatása</span></label>
-  <button type="button" id="rebuild-index" data-t="rebuild">Felismerési adatok újraépítése</button>
 </dialog>
 
 <template id="item-template">
@@ -101,6 +99,6 @@
   </li>
 </template>
 
-<script type="module" src="/scan/scan.js"></script>
+<script type="module" src="scan/scan.js"></script>
 </body>
 </html>

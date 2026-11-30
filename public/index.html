@@ -14,7 +14,7 @@
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10a8.7 8.7 0 1 1 .7 6M3.5 5.5V10H8m4-3v5l3 2"/></svg>
         <span class="nav-label" data-i18n="refresh">Refresh prices</span><span class="nav-short-label" data-i18n="prices">Prices</span>
       </button>
-      <a class="action-button scanner-link" href="/scan" aria-label="Open the card scanner" data-i18n-aria-label="scannerLabel">
+      <a class="action-button scanner-link" href="scan.html" aria-label="Open the card scanner" data-i18n-aria-label="scannerLabel">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3m8 0h3a1 1 0 0 1 1 1v3m0 8v3a1 1 0 0 1-1 1h-3m-8 0H5a1 1 0 0 1-1-1v-3"/><rect x="8.5" y="7" width="7" height="10" rx="1.2"/></svg>
         <span data-i18n="scanner">Scanner</span>
       </a>
@@ -117,6 +117,8 @@
   <details>
     <summary data-i18n="sources">Data sources and price updates</summary>
     <p><span data-i18n="catalogSource">Card catalog and finishes</span>: <a href="https://api.dotgg.gg/cgfw/getcards?game=riftbound" target="_blank" rel="noopener">DotGG</a><span data-i18n="footerPrices">. Prices: </span><a href="https://downloads.s3.cardmarket.com/productCatalog/priceGuide/price_guide_22.json" target="_blank" rel="noopener" data-i18n="cardmarketGuide">Cardmarket price guide</a><span data-i18n="footerRate">. Exchange rate: </span><a href="https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/eurofxref-graph-huf.en.html" target="_blank" rel="noopener" data-i18n="ecb">ECB EUR/HUF</a><span data-i18n="footerInterval">. The site checks for updates every 12 hours.</span></p>
+    <p><button type="button" class="button" id="backup-export" data-i18n="backupExport">Download backup (JSON)</button></p>
+    <p data-i18n="aboutDevice">Your collection is saved in this browser on this device. Download a backup now and then, and import it on another device with the Import button.</p>
     <p data-i18n="aboutImport">Importing a Riftbuddy JSON file updates quantities for the cards it contains. Other cards stay in your collection. Imports are saved to your signed-in account.</p>
     <p><span data-i18n="credits">Cards and illustrations by Riot Games. Power, Might, and Exhaust icons: </span><a href="https://github.com/openriftapp/openrift/tree/main/apps/web/public/images/glyphs" target="_blank" rel="noopener" data-i18n="openriftIcons">OpenRift icon source</a><span data-i18n="fanSite">. Unofficial fan site.</span></p>
   </details>

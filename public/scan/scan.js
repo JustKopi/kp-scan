@@ -1,5 +1,6 @@
 import {CARD_ASPECT, ScanTracker, foilSignal, matchGuide} from './core.js';
-import {clearLocalIndex, loadIndex} from './index-builder.js';
+import {loadIndex} from './index-builder.js';
+import * as store from '../store.js';
 import {detectCards, loadOpenCV, recognise} from './multi.js';
 
 const $ = id => document.getElementById(id);
@@ -9,21 +10,20 @@ const TEXT = {
   hu: {
     back: '← Gyűjtemény', modeSingle: 'Egyesével', modeMulti: 'Több lap', title: 'Kártyaszkenner',
     startText: 'A lapokat a telefon ismeri fel, és azonnal bekerülnek a gyűjteményedbe.',
-    preparing: 'Előkészítés…', start: 'Kamera indítása', ownerOnly: 'Megtekintő módban vagy: a felismerés működik, de menteni csak a gyűjtemény tulajdonosa tud. Jelentkezz be.',
+    preparing: 'Előkészítés…', start: 'Kamera indítása',
     finishAuto: 'Auto', finishNormal: 'Normál', finishFoil: 'Foil', capture: 'Fotó készítése', pickPhoto: 'Fotó feltöltése',
     multiTip: 'Tedd a lapokat egymástól kicsit távolabb, egyszínű, a lapoktól elütő háttérre.',
     discard: 'Elvetés', session: 'Ebben a menetben', sessionEmpty: 'Még nincs beolvasott lap.',
     searchTitle: 'Lap hozzáadása kézzel', searchPlaceholder: 'Név vagy kód…', settings: 'Beállítások',
     sensitivity: 'Felismerési szigor', sensitivityHelp: 'Magasabb érték: kevesebb téves találat, de több lapot kell újra odatartani.',
-    foilSensitivity: 'Foil-felismerés küszöbe', sound: 'Hang', debug: 'Pontszámok mutatása', rebuild: 'Felismerési adatok újraépítése',
-    loadingCatalog: 'Kártyakatalógus betöltése…', downloadingIndex: 'Felismerési adatok letöltése…',
-    building: 'Felismerési adatok készítése (csak először): {done}/{total}', uploading: 'Mentés a többi eszköznek…',
-    ready: '{count} lap felismerésre kész.', failedImages: '{count} lap képe nem töltődött le, ezeket kézzel add hozzá.',
+    foilSensitivity: 'Foil-felismerés küszöbe', sound: 'Hang', debug: 'Pontszámok mutatása',
+    loadingCatalog: 'Kártyakatalógus betöltése…', downloadingIndex: 'Felismerési adatok letöltése… {percent}%',
+    ready: '{count} lap felismerésre kész.', failedImages: '{count} lapnak nem volt elérhető képe, ezeket kézzel add hozzá.',
     loadFailed: 'Nem sikerült betölteni a katalógust. Ellenőrizd a netet, és töltsd újra az oldalt.',
     cameraFailed: 'Nem érem el a kamerát. Engedélyezd a böngészőben, és próbáld újra.',
     holdCard: 'Tartsd a lapot a keretbe', looking: 'Felismerés…', removeCard: 'Kész · jöhet a következő lap',
     added: 'Hozzáadva', normal: 'normál', foil: 'foil',
-    saved: 'Mentve', saving: 'Mentés…', offline: 'Nincs kapcsolat – később újrapróbálom', notOwner: 'Nem vagy bejelentkezve tulajdonosként',
+    saved: 'Mentve ezen az eszközön', saveFailed: 'Nem sikerült menteni (tele a tárhely?)',
     undo: 'Visszavonás', variantsQ: 'Hasonló változat:', processing: 'Lapok keresése a képen…',
     multiTitle: '{found} lapot találtam · {ok} felismerve', multiAdd: '{count} lap hozzáadása', multiNone: 'Nincs felismert lap',
     notRecognised: 'Nem ismertem fel – szkenneld egyesével', unsure: 'Nem biztos – koppints a helyesre',
@@ -35,21 +35,20 @@ const TEXT = {
   en: {
     back: '← Collection', modeSingle: 'One by one', modeMulti: 'Many cards', title: 'Card scanner',
     startText: 'Your phone recognises the cards and adds them to your collection right away.',
-    preparing: 'Preparing…', start: 'Start camera', ownerOnly: 'Viewer mode: recognition works, but only the collection owner can save. Please sign in.',
+    preparing: 'Preparing…', start: 'Start camera',
     finishAuto: 'Auto', finishNormal: 'Normal', finishFoil: 'Foil', capture: 'Take photo', pickPhoto: 'Upload photo',
     multiTip: 'Leave small gaps between cards and use a plain background that contrasts with them.',
     discard: 'Discard', session: 'This session', sessionEmpty: 'No cards scanned yet.',
     searchTitle: 'Add a card manually', searchPlaceholder: 'Name or code…', settings: 'Settings',
     sensitivity: 'Recognition strictness', sensitivityHelp: 'Higher: fewer wrong matches, but more cards need a second try.',
-    foilSensitivity: 'Foil detection threshold', sound: 'Sound', debug: 'Show scores', rebuild: 'Rebuild recognition data',
-    loadingCatalog: 'Loading the card catalogue…', downloadingIndex: 'Downloading recognition data…',
-    building: 'Building recognition data (first time only): {done}/{total}', uploading: 'Saving for your other devices…',
-    ready: '{count} cards ready to recognise.', failedImages: '{count} card images failed to load; add those manually.',
+    foilSensitivity: 'Foil detection threshold', sound: 'Sound', debug: 'Show scores',
+    loadingCatalog: 'Loading the card catalogue…', downloadingIndex: 'Downloading recognition data… {percent}%',
+    ready: '{count} cards ready to recognise.', failedImages: '{count} cards had no usable image; add those manually.',
     loadFailed: 'Could not load the catalogue. Check your connection and reload.',
     cameraFailed: 'Cannot access the camera. Allow it in the browser and try again.',
     holdCard: 'Hold a card inside the frame', looking: 'Recognising…', removeCard: 'Done · next card',
     added: 'Added', normal: 'normal', foil: 'foil',
-    saved: 'Saved', saving: 'Saving…', offline: 'Offline – will retry', notOwner: 'Not signed in as the owner',
+    saved: 'Saved on this device', saveFailed: 'Could not save (storage full?)',
     undo: 'Undo', variantsQ: 'Similar version:', processing: 'Finding cards in the photo…',
     multiTitle: 'Found {found} cards · {ok} recognised', multiAdd: 'Add {count} cards', multiNone: 'No recognised cards',
     notRecognised: 'Not recognised – scan it on its own', unsure: 'Not sure – tap the right one',
@@ -81,7 +80,6 @@ const saveSettings = () => { try { localStorage.setItem('kopi-scan-settings', JS
 /* ---------- state ---------- */
 let catalog = new Map();
 let matcher = null;
-let canEdit = false;
 let ready = false;
 let mode = 'single';
 let stream = null;
@@ -119,65 +117,29 @@ function flash(card, finish) {
   el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
 }
 
-/* ---------- sync queue (idempotent ops, survives reloads) ---------- */
-const QUEUE_KEY = 'kopi-scan-queue';
-let queue = [];
-try { queue = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); } catch {}
-let flushing = false, retryTimer = null, syncError = null;
-const persistQueue = () => { try { localStorage.setItem(QUEUE_KEY, JSON.stringify(queue)); } catch {} };
-const newOpId = () => (crypto.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/[^\w-]/g, '');
+/* ---------- saving (on this device) ---------- */
+// Writes are chained so quick scans never race each other.
+let saving = Promise.resolve();
+let pendingWrites = 0, syncError = null;
+const newOpId = () => Date.now().toString(36) + Math.random().toString(36).slice(2);
 
 function enqueue(code, finish, delta) {
-  const op = {opId: newOpId(), code, finish, delta};
-  queue.push(op);
-  persistQueue();
-  scheduleFlush();
-  return op.opId;
+  const opId = newOpId();
+  pendingWrites++;
+  saving = saving.then(() => store.applyOps([{code, finish, delta}]))
+    .then(() => { syncError = null; }, () => { syncError = 'saveFailed'; })
+    .finally(() => { pendingWrites--; renderSync(); });
+  return opId;
 }
 
-function scheduleFlush(delay = 250) {
-  clearTimeout(retryTimer);
-  retryTimer = setTimeout(flush, delay);
-}
-
-async function flush() {
-  if (flushing || !queue.length) { renderSync(); return; }
-  if (!canEdit) { syncError = 'notOwner'; renderSync(); return; }
-  flushing = true;
-  renderSync();
-  const batch = queue.slice(0, 50);
-  try {
-    const response = await fetch('/api/collection/apply', {
-      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ops: batch}),
-    });
-    if (response.status === 403) { canEdit = false; syncError = 'notOwner'; $('owner-warning').hidden = false; return; }
-    if (!response.ok) throw new Error(response.status);
-    const sent = new Set(batch.map(op => op.opId));
-    queue = queue.filter(op => !sent.has(op.opId));
-    persistQueue();
-    syncError = null;
-    if (queue.length) scheduleFlush(0);
-  } catch {
-    syncError = 'offline';
-    scheduleFlush(4000);
-  } finally {
-    flushing = false;
-    renderSync();
-    renderSession();
-  }
-}
-addEventListener('online', () => scheduleFlush(0));
-
-function itemStatus(item) {
-  const pending = new Set(queue.map(op => op.opId));
-  if (!item.opIds.some(id => pending.has(id))) return 'saved';
-  return syncError ? 'error' : 'pending';
+function itemStatus() {
+  return syncError ? 'error' : pendingWrites ? 'pending' : 'saved';
 }
 
 function renderSync() {
   const el = $('sync-status');
   el.classList.toggle('error', Boolean(syncError));
-  el.textContent = syncError ? t(syncError) : queue.length ? t('saving') + ' (' + queue.length + ')' : session.length ? t('saved') + ' ✓' : '';
+  el.textContent = syncError ? t(syncError) : session.length ? t('saved') + ' ✓' : '';
 }
 
 /* ---------- session list ---------- */
@@ -219,7 +181,7 @@ function renderSession() {
   list.replaceChildren(...session.slice(0, 200).map(item => {
     const card = catalog.get(item.code) || {name: item.code};
     const li = $('item-template').content.firstElementChild.cloneNode(true);
-    li.dataset.status = itemStatus(item);
+    li.dataset.status = itemStatus();
     li.querySelector('img').src = card.image || '';
     li.querySelector('strong').textContent = card.name;
     li.querySelector('small').textContent = cardLine(card, item.code)
@@ -581,11 +543,6 @@ $('set-sound').checked = settings.sound;
 $('set-sound').onchange = () => { settings.sound = $('set-sound').checked; saveSettings(); };
 $('set-debug').checked = settings.debug;
 $('set-debug').onchange = () => { settings.debug = $('set-debug').checked; saveSettings(); };
-$('rebuild-index').onclick = async () => {
-  await clearLocalIndex();
-  location.reload();
-};
-
 $('lang').onclick = () => {
   lang = lang === 'hu' ? 'en' : 'hu';
   try { localStorage.setItem('riftbound-language', lang); } catch {}
@@ -604,28 +561,16 @@ async function boot() {
   renderFinishMode();
   progress(t('loadingCatalog'));
   try {
-    const [catalogResponse, collectionResponse] = await Promise.all([
-      fetch('/api/catalog'), fetch('/api/collection', {cache: 'no-store'}),
-    ]);
-    if (!catalogResponse.ok) throw new Error('catalog');
-    const data = await catalogResponse.json();
+    const data = await store.loadCatalog();
     catalog = new Map(data.cards.map(card => [card.code, card]));
-    if (collectionResponse.ok) canEdit = Boolean((await collectionResponse.json()).canEdit);
-    $('owner-warning').hidden = canEdit;
-    const {matcher: built, failed} = await loadIndex(data, {
-      canEdit,
-      onProgress: ({phase, done, total}) => {
-        if (phase === 'download') progress(t('downloadingIndex'), 0);
-        else if (phase === 'build') progress(t('building', {done, total}), done / total);
-        else progress(t('uploading'), 1);
-      },
+    const {matcher: built, failed} = await loadIndex({
+      onProgress: fraction => progress(t('downloadingIndex', {percent: Math.round(fraction * 100)}), fraction),
     });
     matcher = built;
     ready = true;
     progress(t('ready', {count: matcher.n}) + (failed.length ? ' ' + t('failedImages', {count: failed.length}) : ''));
     $('start-button').disabled = false;
     $('start-button').textContent = t('start');
-    if (queue.length) scheduleFlush(0);
   } catch {
     progress(t('loadFailed'));
   }
@@ -636,5 +581,4 @@ $('start-button').onclick = async () => {
   if (!await startCamera()) $('start-button').disabled = false;
   else setHint(t('holdCard'));
 };
-document.addEventListener('visibilitychange', () => { if (!document.hidden) scheduleFlush(0); });
 boot();
