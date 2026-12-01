@@ -210,6 +210,7 @@ dialog::backdrop { background: #02041099; backdrop-filter: blur(3px); }
 .paused { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; gap: 10px; justify-items: center; border-radius: 0; background: #090e25cc; }
 .paused span { display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; font-size: 34px; color: #0b1030; background: linear-gradient(135deg, #63c9ef, #a98bff); }
 .paused b { font-weight: 650; }
+.next-card { position: absolute; left: 50%; bottom: 62px; z-index: 4; transform: translateX(-50%); min-height: 52px; padding-inline: 28px; border-radius: 99px; font-size: 17px; box-shadow: 0 8px 26px #000a; }
 
 /* compact confirmation: a card-sized strip above the controls, camera stays visible */
 .confirm {

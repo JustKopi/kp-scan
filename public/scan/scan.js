@@ -45,7 +45,9 @@ const TEXT = {
     ocrLoading: 'Szövegfelismerő betöltése (csak először)…', ocrReading: 'Kód olvasása…', byCode: 'kód alapján',
     scanningFor: 'Ide szkennelsz:', profileNow: 'Most ide szkennelsz: {name}',
     foilLearned: 'Automatikusan hangolva {count} lapod alapján (a javításaidból tanul).', foilManual: 'Kézzel beállítva.', foilAuto: 'Tanuljon a javításaimból',
-    notThis: '✕ Nem ez', next: 'Tovább', confirmDelay: 'Megerősítő kép ideje (mp)', undone: 'Visszavonva',
+    notThis: '✕ Nem ez', next: 'Tovább', nextCard: 'Következő lap', pressNext: 'Tedd be a következő lapot, és nyomd meg: Következő lap',
+    advance: 'Következő lap beolvasása', advanceAuto: 'Automatikusan (ajánlott)', advanceButton: 'Gombnyomásra',
+    advanceHelp: 'Automatikusan: ha kicserélted vagy kivetted a lapot, a következőt magától olvassa. Gombnyomásra: minden lap után a Következő lap gombra (vagy szóközre) olvassa a keretben lévőt.', confirmDelay: 'Megerősítő kép ideje (mp)', undone: 'Visszavonva',
     helpTitle: 'Így ismeri fel a legjobban', helpSingle: 'Egyesével', helpMulti: 'Több lap egy fotón',
     tipFill: 'A lap kitölti a keretet, a négy sarka a keret sarkainál.', tipWhole: 'Az egész lap látszik a szélével együtt, nem takarja ujj.',
     tipFlat: 'Egyenesen, szemből – ne döntsd meg.', tipLight: 'Egyenletes fény, csillanás nélkül. Tokos lapnál dönts egy picit, amíg eltűnik a tükröződés.',
@@ -88,7 +90,9 @@ const TEXT = {
     ocrLoading: 'Loading text recognition (first time only)…', ocrReading: 'Reading the code…', byCode: 'by code',
     scanningFor: 'Scanning into:', profileNow: 'Now scanning into: {name}',
     foilLearned: 'Tuned automatically from {count} of your cards (learns from your corrections).', foilManual: 'Set manually.', foilAuto: 'Learn from my corrections',
-    notThis: '✕ Not this', next: 'Next', confirmDelay: 'Confirmation time (s)', undone: 'Undone',
+    notThis: '✕ Not this', next: 'Next', nextCard: 'Next card', pressNext: 'Put the next card in, then press Next card',
+    advance: 'Reading the next card', advanceAuto: 'Automatically (recommended)', advanceButton: 'With a button',
+    advanceHelp: 'Automatically: once you swap or take out the card, the next one is read on its own. With a button: after each card, press Next card (or Space) to read the card in the frame.', confirmDelay: 'Confirmation time (s)', undone: 'Undone',
     helpTitle: 'How to get the best recognition', helpSingle: 'One by one', helpMulti: 'Many cards in one photo',
     tipFill: 'The card fills the frame, its corners at the frame corners.', tipWhole: 'The whole card is visible including its border, no fingers over it.',
     tipFlat: 'Straight on – do not tilt it.', tipLight: 'Even light without glare. For sleeved cards tilt slightly until the reflection disappears.',
@@ -115,7 +119,7 @@ function applyText() {
 }
 
 /* ---------- settings ---------- */
-const settings = {threshold: 0.55, margin: 0.05, foil: 0.5, delay: 3, sound: true, debug: false, finishMode: 'auto', version: 2, engine: 'classic', edges: true};
+const settings = {threshold: 0.55, margin: 0.05, foil: 0.5, delay: 3, sound: true, debug: false, finishMode: 'auto', version: 2, engine: 'classic', edges: true, advance: 'auto'};
 try {
   const saved = JSON.parse(localStorage.getItem('kopi-scan-settings') || '{}');
   // v1 defaulted to a 1.5 s confirmation; the new default is 3 s.
@@ -131,7 +135,7 @@ let ready = false;
 let mode = 'single';
 let stream = null;
 let running = false;
-let tracker = new ScanTracker({threshold: settings.threshold, margin: settings.margin});
+let tracker = new ScanTracker({threshold: settings.threshold, margin: settings.margin, manual: settings.advance === 'button'});
 let multiState = null;
 const session = []; // newest first: {key, code, finish, auto, opIds, status, variants}
 
@@ -386,16 +390,19 @@ function loop() {
   if (mode !== 'single' || paused || busy || reading || !matcher || document.hidden) { next(); return; }
   busy = true;
   try {
-    if (confirming) {
-      const frame = grabGuide();
-      if (frame) {
-        const here = presence(frame.img, frame.guide).present;
-        tracker.observe(here ? matchGuide(matcher, frame.img, frame.guide) : null, here);
-      }
-    } else {
-      processFrame();
-    }
+    if (confirming) observeFrame();
+    else processFrame();
   } finally { busy = false; next(); }
+}
+
+// While the confirmation shows nothing new is read: the tracker only follows whether the card
+// in the guide is still the same one (moved or slid over to a neighbour → it is released, and
+// the new card is read once the confirmation is gone).
+function observeFrame() {
+  const frame = grabGuide();
+  if (!frame) return;
+  const here = presence(frame.img, frame.guide).present;
+  tracker.observe(here ? bestDecision(frame) : null, here);
 }
 
 // Engine 1: edge detection + perspective correction (OpenCV, loaded in the background).
@@ -429,8 +436,9 @@ function startAiEngine() {
 }
 function engineTracker() {
   const aiOn = settings.engine === 'ai' && ai;
-  return new ScanTracker(aiOn ? {threshold: ai.index.threshold, margin: ai.index.margin, confirmFrames: 1}
-    : {threshold: settings.threshold, margin: settings.margin});
+  const manual = settings.advance === 'button';
+  return new ScanTracker(aiOn ? {threshold: ai.index.threshold, margin: ai.index.margin, confirmFrames: 1, manual}
+    : {threshold: settings.threshold, margin: settings.margin, manual});
 }
 function renderEngineStatus() {
   const box = $('engine-status');
@@ -481,6 +489,7 @@ function processFrame() {
     tracker.push(null, false);
     stuckSince = 0;
     $('guide').dataset.state = 'idle';
+    if (tracker.waiting) { setHint(t('pressNext')); return; }
     setHint(t(here.mean < 28 ? 'tooDark' : 'noCard') + (settings.debug ? ` · ${here.mean.toFixed(0)}/${here.std.toFixed(0)}/${here.edges.toFixed(1)}` : ''));
     return;
   }
@@ -497,10 +506,10 @@ function handleDecision(frame, decision) {
     const signal = foilSignal(matcher, result.decision.row, result.queries);
     if (needsText(result.decision)) { resolveWithText(result.decision, signal, frame.videoGuide); return; }
     commitScan(result.decision.code, result.decision, signal, null);
-    setHint(t('removeCard') + debug);
+    setHint(lockedHint() + debug);
     return;
   }
-  if (result.state === 'locked') { stuckSince = 0; setHint(t('removeCard') + debug); return; }
+  if (result.state === 'locked') { stuckSince = 0; setHint(lockedHint() + debug); return; }
   // A card is there but the picture does not settle: read its name and code instead.
   const now = performance.now();
   stuckSince ||= now;
@@ -551,7 +560,7 @@ async function lookupByText(decision, videoGuide) {
   const code = ranked[0]?.code || codes[0];
   const row = matcher.rowsFor([code])[0];
   const signal = row == null ? 0 : foilSignal(matcher, row, [decision.query]);
-  tracker.hold(code); // read from the text: wait until this card is taken out
+  tracker.hold(code, decision.query); // read from the text: wait until this card is swapped or taken out
   stuckSince = 0;
   commitScan(code, {code, variants: codes.filter(c => c !== code), closeVariants: [], candidates: []}, signal, method);
 }
@@ -570,7 +579,7 @@ function setPaused(value) {
 $('pause').onclick = () => setPaused(!paused);
 $('paused').onclick = () => setPaused(false);
 
-/* ---------- big confirmation: scanning pauses while it shows ---------- */
+/* ---------- confirmation: nothing new is read while it shows ---------- */
 let confirming = null;
 function showConfirm(item, card, method = null) {
   if (!(settings.delay > 0)) { flash(card, item.finish); return; }
@@ -583,6 +592,7 @@ function showConfirm(item, card, method = null) {
   $('confirm-meta').textContent = (`${item.code} · ${card.rarity || ''} · ${t(item.finish)}`.replace(' ·  ·', ' ·'))
     + (method === 'text' ? ' · ' + t('byCode') : method === 'name' ? ' · ' + t('byName') : '')
     + (card.banned ? ' · ⛔ BANNED' : '');
+  $('confirm-next').textContent = t(tracker.manual ? 'nextCard' : 'next');
   el.hidden = false;
   const bar = $('confirm-bar');
   bar.animate?.([{transform: 'scaleX(1)'}, {transform: 'scaleX(0)'}], {duration: settings.delay * 1000, easing: 'linear', fill: 'forwards'});
@@ -593,8 +603,9 @@ function hideConfirm() {
   clearTimeout(confirming.timer);
   confirming = null;
   $('confirm').hidden = true;
+  renderNextButton();
 }
-$('confirm-next').onclick = hideConfirm;
+$('confirm-next').onclick = () => { if (tracker.manual && tracker.waiting) nextCard(); else hideConfirm(); };
 $('confirm-undo').onclick = () => {
   const item = confirming?.item;
   hideConfirm();
@@ -632,7 +643,7 @@ async function resolveWithText(decision, signal, videoGuide) {
     code = decision.candidates.find(c => c.code !== rejected)?.code || code;
   }
   reading = false;
-  tracker.hold(code); // the picture was not decisive: wait until this card is taken out
+  tracker.hold(code, decision.query); // the picture was not decisive: wait until this card is swapped or taken out
   commitScan(code, decision, signal, picked ? 'text' : null);
 }
 
@@ -644,8 +655,31 @@ function commitScan(code, decision, signal, method) {
   addCard(code, {finish, auto, variants, signal});
   beep(finish === 'foil' ? 'foil' : 'ok');
   showConfirm(session[0], card, method);
-  setHint(t('removeCard'));
+  setHint(lockedHint());
+  renderNextButton();
 }
+
+/* ---------- next card: automatic, or with a button ---------- */
+const lockedHint = () => t(tracker.waiting ? 'pressNext' : 'removeCard');
+function renderNextButton() {
+  const button = $('next-card');
+  if (button) button.hidden = !(tracker.manual && tracker.waiting && mode === 'single' && !confirming);
+}
+function nextCard() {
+  if (!tracker.manual || !tracker.waiting) return;
+  hideConfirm();
+  tracker.advance();
+  stuckSince = 0;
+  renderNextButton();
+  setHint(t('looking'));
+}
+$('next-card').onclick = nextCard;
+document.addEventListener('keydown', event => {
+  if (event.code !== 'Space' && event.code !== 'Enter') return;
+  if (event.target.closest?.('input, textarea, select, button, dialog') || !tracker.manual || !tracker.waiting) return;
+  event.preventDefault();
+  nextCard();
+});
 
 // Largest card-shaped frame that fits the stage with a little room around it.
 function sizeGuide() {
@@ -667,6 +701,7 @@ function setMode(next) {
   if (mode === 'single') { closeMulti(); setHint(t('holdCard')); }
   else { setHint(''); loadOpenCV().catch(() => setHint(t('cvFailed'))); }
   tracker = engineTracker();
+  renderNextButton();
 }
 $('mode-single').onclick = () => setMode('single');
 $('mode-multi').onclick = () => setMode('multi');
@@ -885,6 +920,11 @@ $('set-engine').onchange = () => {
   settings.engine = $('set-engine').value; saveSettings();
   tracker = engineTracker(); renderEngineStatus();
   if (running) startAiEngine();
+};
+$('set-advance').value = settings.advance;
+$('set-advance').onchange = () => {
+  settings.advance = $('set-advance').value; saveSettings();
+  tracker = engineTracker(); renderNextButton(); setHint(t('holdCard'));
 };
 $('set-edges').checked = settings.edges;
 $('set-edges').onchange = () => { settings.edges = $('set-edges').checked; saveSettings(); if (running) startEdgeEngine(); };

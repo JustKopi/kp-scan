@@ -33,6 +33,7 @@
       </div>
       <div class="confirm-timer"><span id="confirm-bar"></span></div>
     </div>
+    <button type="button" class="primary next-card" id="next-card" hidden data-t="nextCard">Következő lap</button>
     <div class="multi-view" id="multi-view" hidden>
       <canvas id="photo"></canvas>
     </div>
@@ -204,6 +205,9 @@
   <p class="small" id="foil-learned"></p>
   <label class="setting"><span data-t="confirmDelay">Megerősítő kép ideje</span>
     <input type="range" id="set-delay" min="0" max="5" step="0.25"><output id="out-delay"></output></label>
+  <label class="field"><span data-t="advance">Következő lap beolvasása</span>
+    <select id="set-advance"><option value="auto" data-t="advanceAuto">Automatikusan (ajánlott)</option><option value="button" data-t="advanceButton">Gombnyomásra</option></select></label>
+  <p class="small" data-t="advanceHelp"></p>
   <label class="field"><span data-t="engine">Felismerő motor</span>
     <select id="set-engine"><option value="classic" data-t="engineClassic">Klasszikus (gyors)</option><option value="ai" data-t="engineAi">AI modell (kísérleti, ~25 MB)</option></select></label>
   <p class="small" id="engine-status" role="status"></p>

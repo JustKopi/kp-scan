@@ -337,73 +337,118 @@ export function foilSignal(matcher, row, queries) {
 }
 
 /* ---------- scan session state machine ---------- */
+// Cosine similarity of two descriptors (scanner frames, not catalogue rows).
+export function similarity(a, b) {
+  if (!a || !b || a.length !== b.length) return null;
+  let dot = 0, na = 0, nb = 0;
+  for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; }
+  return na && nb ? dot / Math.sqrt(na * nb) : 0;
+}
+
 // Emits a card after it is seen confidently in `confirmFrames` consecutive frames, then
-// stays locked on it until the card really leaves the frame: `releaseFrames` frames in a row
-// with nothing in the guide. A blurred or weak frame while the card is still held does not
-// release the lock, so the same card is not read twice. A different card held in without an
-// empty frame in between counts after `swapFrames` confident frames in a row. After an undo or
-// a text-based read the lock is "any card" (`hold`), and only an empty frame releases it.
+// stays locked on it until the picture in the guide changes:
+// - the guide is empty for `releaseFrames` frames (card taken out, too dark), or
+// - for `changeFrames` frames the guide shows something that no longer looks like the locked
+//   card (hand, playmat, the next card), or a different card is recognised confidently.
+// The lock remembers what the card looked like in the camera (`ref`), so a blurred or weak
+// frame of the same card still holds it and the same card is not read twice. After an undo
+// or a text-based read the code is unknown (`hold`), and only the picture decides.
+// With `manual: true` nothing releases the lock but `advance()` (the "Next card" button).
 export class ScanTracker {
-  constructor({threshold = 0.6, margin = 0.07, confirmFrames = 2, releaseFrames = 3, swapFrames = 4} = {}) {
-    Object.assign(this, {threshold, margin, confirmFrames, releaseFrames, swapFrames});
+  constructor({threshold = 0.6, margin = 0.07, confirmFrames = 2, releaseFrames = 2, changeFrames = 3,
+    keepSim = 0.5, releaseSim = 0.3, manual = false} = {}) {
+    Object.assign(this, {threshold, margin, confirmFrames, releaseFrames, changeFrames, keepSim, releaseSim, manual});
     this.candidate = null;
     this.streak = 0;
     this.locked = null;
     this.anyCard = false;
+    this.waiting = false;
+    this.ref = null;
+    this.last = null;
     this.absent = 0;
-    this.other = 0;
+    this.changed = 0;
     this.queries = [];
   }
 
   release() {
     this.locked = null;
     this.anyCard = false;
+    this.waiting = false;
+    this.ref = null;
     this.absent = 0;
-    this.other = 0;
+    this.changed = 0;
   }
 
-  // Stay locked until the guide is empty, whatever the picture shows meanwhile.
-  hold(code = this.locked || '*') {
+  // Manual mode: the user asked for the next card. Whatever is in the guide now is read.
+  advance() {
+    this.release();
+    this.candidate = null; this.streak = 0; this.queries = [];
+  }
+
+  #lock(code, ref, anyCard) {
     this.locked = code;
-    this.anyCard = true;
+    this.anyCard = anyCard;
+    this.waiting = this.manual;
+    this.ref = ref || null;
     this.absent = 0;
-    this.other = 0;
+    this.changed = 0;
     this.candidate = null;
     this.streak = 0;
     this.queries = [];
   }
 
+  // Lock on the card in the guide without a confident code (undo, text read). `ref` is how
+  // that card looks in the camera; by default the current lock's or the last frame's.
+  hold(code = this.locked || '*', ref = this.ref || this.last) {
+    this.#lock(code, ref, true);
+  }
+
+  #confident(decision) {
+    return Boolean(decision) && decision.score >= this.threshold && decision.margin >= this.margin;
+  }
+
   // One frame while locked. `present` is false when the guide is empty (no card, too dark).
   // Returns true when the lock still holds.
   #stillLocked(decision, present) {
+    if (this.waiting) return true;
     if (!present) {
-      this.other = 0;
+      this.changed = 0;
       if (++this.absent >= this.releaseFrames) this.release();
       return Boolean(this.locked);
     }
     this.absent = 0;
-    if (this.anyCard || !decision) { this.other = 0; return true; }
-    const confident = decision.score >= this.threshold && decision.margin >= this.margin;
-    const same = decision.code === this.locked || decision.variants.includes(this.locked);
-    if (!confident || same) { this.other = 0; return true; }
-    if (++this.other < this.swapFrames) return true;
-    this.release(); // a different card has been held in long enough
+    if (!decision) return true;
+    const confident = this.#confident(decision);
+    const same = !this.anyCard && confident
+      && (decision.code === this.locked || (decision.variants || []).includes(this.locked));
+    const sim = similarity(decision.query, this.ref);
+    if (same || (sim != null && sim >= this.keepSim)) {
+      this.changed = 0;
+      if (same && decision.query) this.ref = decision.query; // follow slow lighting/position changes
+      return true;
+    }
+    const other = !this.anyCard && confident;   // a different card, recognised clearly
+    const gone = sim != null && sim < this.releaseSim; // the picture no longer shows the locked card
+    if (!other && !gone) return true;           // unsure frame (motion blur): neither way
+    if (++this.changed < this.changeFrames) return true;
+    this.release();
     return false;
   }
 
   // While the confirmation is on screen only follow the lock (nothing is emitted), so a
-  // second copy of the same card swapped in during the pause still counts afterwards.
+  // card swapped in during the pause still counts afterwards.
   observe(decision, present = decision != null) {
+    if (decision?.query) this.last = decision.query;
     if (this.locked) this.#stillLocked(decision, present);
   }
 
   push(decision, present = decision != null) {
+    if (decision?.query) this.last = decision.query;
     if (this.locked) {
-      if (this.#stillLocked(decision, present)) return {state: 'locked', code: this.locked};
+      if (this.#stillLocked(decision, present)) return {state: 'locked', code: this.locked, waiting: this.waiting};
       if (!present) return {state: 'idle'};
     }
-    const confident = decision && decision.score >= this.threshold && decision.margin >= this.margin;
-    if (!confident) {
+    if (!this.#confident(decision)) {
       this.candidate = null; this.streak = 0; this.queries = [];
       return {state: decision && decision.score >= this.threshold - 0.12 ? 'seeking' : 'idle', decision};
     }
@@ -411,12 +456,8 @@ export class ScanTracker {
     else { this.candidate = decision.code; this.streak = 1; this.queries = []; }
     this.queries.push(decision.query);
     if (this.streak >= this.confirmFrames) {
-      this.locked = decision.code;
-      this.anyCard = false;
-      this.absent = 0;
-      this.other = 0;
       const queries = this.queries;
-      this.candidate = null; this.streak = 0; this.queries = [];
+      this.#lock(decision.code, decision.query, false);
       return {state: 'accepted', decision, queries};
     }
     return {state: 'confirming', decision};
