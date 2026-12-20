@@ -568,15 +568,18 @@ function lineOf(ctx, scheme, entry) {
 }
 
 /* ---------- pro list mode ---------- */
+// Which real list to start from: legal ones first; then how typical it is for this Legend (meta score,
+// so a one-off list does not win on placement alone), placement, and how much of it the user owns.
 function pickProDeck(ctx, scheme) {
   let best = null;
-  scheme.decks.forEach(deck => {
-    const legal = deck.lines.every(l => !ctx.isBanned(l.key));
+  scheme.decks.forEach((deck, i) => {
+    const bannedCopies = deck.lines.filter(l => ctx.isBanned(l.key)).reduce((n, l) => n + l.count, 0);
     let need = 0, have = 0;
     for (const l of deck.lines) { need += l.count; have += Math.min(l.count, ctx.ownedCount(l.key)); }
     const rank = Number(deck.raw.rank) || 16;
-    const bannedCopies = deck.lines.filter(l => ctx.isBanned(l.key)).reduce((n, l) => n + l.count, 0);
-    const score = (legal ? 1 : 0.25 / (1 + bannedCopies / 6)) * (0.55 * (have / (need || 1)) + 0.45 / (1 + 0.15 * (rank - 1)));
+    const typical = metaScore(ctx, mainCounts(deck.lines), incWithout(scheme, i)) / 100;
+    const score = (bannedCopies ? 0.25 / (1 + bannedCopies / 6) : 1)
+      * (0.45 * typical + 0.35 / (1 + 0.15 * (rank - 1)) + 0.2 * (have / (need || 1)));
     if (!best || score > best.score) best = {deck, score};
   });
   return best?.deck || null;
