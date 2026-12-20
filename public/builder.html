@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090e25">
+<title>Riftbound · Pakligenerátor</title>
+<link rel="stylesheet" href="scan.css">
+<link rel="stylesheet" href="decks.css">
+<link rel="stylesheet" href="builder.css">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/app/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Riftbound">
+</head>
+<body>
+<header class="bar">
+  <a class="back desktop-only" href="decks.html" data-t="back">← Deckek</a>
+  <button type="button" id="profile-button"></button>
+  <div class="modes" role="tablist">
+    <a role="tab" href="decks.html" aria-selected="false" data-t="tabEvents">Versenydeckek</a>
+    <a role="tab" href="decks.html#sajat" aria-selected="false" data-t="tabMine">Saját deckek</a>
+    <a role="tab" href="builder.html" aria-selected="true" data-t="tabBuilder">Generátor</a>
+  </div>
+  <button type="button" class="icon" id="lang" aria-label="Language">HU</button>
+</header>
+
+<main>
+  <form id="builder-form" class="builder-form">
+    <h1 data-t="title">Pakligenerátor</h1>
+    <p class="small" data-t="intro">A versenypaklik mintái és a gyűjteményed alapján épít paklit, és minden lapnál megmondja, miért került bele.</p>
+
+    <label class="field"><span data-t="legend">Legend</span>
+      <select id="legend" name="legend"></select>
+    </label>
+
+    <fieldset class="field">
+      <legend data-t="style">Játékstílus</legend>
+      <div class="seg" id="style">
+        <label><input type="radio" name="style" value="auto" checked><span data-t="styleAuto">Ahogy a profik</span></label>
+        <label><input type="radio" name="style" value="aggro"><span data-t="styleAggro">Aggro</span></label>
+        <label><input type="radio" name="style" value="midrange"><span data-t="styleMidrange">Midrange</span></label>
+        <label><input type="radio" name="style" value="control"><span data-t="styleControl">Control</span></label>
+      </div>
+    </fieldset>
+
+    <label class="field"><span data-t="source">Miből építsen?</span>
+      <input type="range" id="mode" name="mode" min="0" max="3" step="1" value="1">
+      <span class="range-labels"><span data-t="modeOwn">Csak saját</span><span data-t="modeBudget">Saját + kevés pénz</span><span data-t="modeBest">Legerősebb</span><span data-t="modePro">Profi lista</span></span>
+      <small class="field-hint" id="mode-hint"></small>
+    </label>
+
+    <label class="field" id="budget-field"><span><span data-t="budget">Költségkeret</span> (<span id="currency">EUR</span>)</span>
+      <input type="number" id="budget" name="budget" min="0" step="1" value="10" inputmode="decimal">
+      <small class="field-hint" data-t="budgetHint">Ebből fizeti a hiányzó legendet és rúnákat, a maradékból a legtöbbet érő lapcseréket.</small>
+    </label>
+
+    <label class="field"><span data-t="experimental">Meta-hű ↔ Kísérletező</span>
+      <input type="range" id="experimental" name="experimental" min="0" max="100" step="5" value="20">
+      <span class="range-labels"><span data-t="expMeta">Amit a profik játszanak</span><span data-t="expOwn">Saját ötletek, szinergiák</span></span>
+    </label>
+
+    <details class="field advanced">
+      <summary data-t="advanced">További beállítások</summary>
+      <label class="field"><span data-t="forced">Mindenképp legyen benne</span>
+        <textarea id="forced" rows="3" data-tp="forcedPh" placeholder="Soronként egy lap, pl. „3 Blade Twirler” vagy csak a neve"></textarea></label>
+      <label class="field"><span data-t="exclude">Ne legyen benne</span>
+        <textarea id="exclude" rows="2" data-tp="excludePh" placeholder="Soronként egy lapnév"></textarea></label>
+      <label class="check"><input type="checkbox" id="sideboard"> <span data-t="sideboard">Sideboard javaslat is (best-of-3)</span></label>
+      <p class="small error" id="list-error" role="alert"></p>
+    </details>
+
+    <div class="builder-actions">
+      <button type="submit" class="primary" id="generate" data-t="generate">Pakli generálása</button>
+    </div>
+    <p class="small" id="data-meta"></p>
+  </form>
+
+  <section id="suggestions" hidden></section>
+  <section id="result" aria-live="polite"></section>
+</main>
+
+<script type="module" src="builder.js"></script>
+</body>
+</html>

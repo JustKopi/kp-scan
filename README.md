@@ -24,6 +24,13 @@
 
 - **Deckek** (`decks.html`): a RiftAtlas friss versenydeckjei (naponta frissítve) és a saját deckjeid, összevetve az aktív profil gyűjteményével: hány % van meg, mi hiányzik, mennyibe kerülne befejezni. Saját deck létrehozható RiftAtlas linkből/kódból, listából („3 Blade Twirler”), vagy kézzel. Ugyanazon lap bármelyik nyomata (promó, alternatív kép, másik szett) beszámít.
 
+- **Pakligenerátor** (`builder.html`, a Deckek oldal „Generátor” füle): a RiftAtlas versenypaklikból legendenként megtanulja a „sémát” (mely lapokat hány példányban játsszák a profik, egység/varázslat/gear arány, energiagörbe, rúnaelosztás, battlefieldek, sideboard), és ebből épít új paklit.
+  - **Miből építsen:** csak saját lapok → saját + költségkeret (a keretből a legtöbbet érő lapcseréket veszi meg) → a legerősebb pakli → egy valódi versenylista alapján.
+  - **Beállítások:** legend (vagy „Ajánlj nekem”, ami a gyűjteményhez legjobban illő legendeket keresi), stílus (aggro / midrange / control), meta-hű ↔ kísérletező csúszka, kötelező és kihagyandó lapok, sideboard.
+  - **Indoklás:** minden lapnál ott van, miért került bele (alaplap a profik X%-ánál, szinergia, eltávolítás stb.), a pakli egészére pedig ellenőrzések: típusarány, görbe, legalább 9 db 2–4 költségű egység, legalább 6 interakció, rúnaelosztás. Alatta a „Még jobb lenne” lista árral, és hogy mi menne ki helyette.
+  - **Tiltott lapok** soha nem kerülnek a paklikba. Ha egy tiltott lap illett volna ide, csak megjegyzésként szerepel, a tiltás dátumával (`public/banlist.json`) és azzal, hogy mi van a helyén.
+  - A számítás a telefonon fut, a motor `public/builder-engine.js`. Teszt: `node tests/builder-engine.mjs` (szintetikus adat), oldalteszt: `tests/e2e-builder.mjs`.
+
 ## Szkenner
 
 - **Egyesével (alapértelmezett):** tartsd a lapot a keretbe. Pittyen, és a lap már bent is van; alul 3 másodpercig egy kis kártya mutatja, mit vett fel („✕ Nem ez” / „Tovább”). Ugyanazt a lapot újra beolvassa, ha közben kivetted a keretből.

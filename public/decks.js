@@ -9,7 +9,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '
 
 const TEXT = {
   hu: {
-    back: '← Gyűjtemény', tabEvents: 'Versenydeckek', tabMine: 'Saját deckek', searchDecks: 'Legenda, játékos vagy verseny…',
+    back: '← Gyűjtemény', tabEvents: 'Versenydeckek', tabMine: 'Saját deckek', tabBuilder: 'Generátor', searchDecks: 'Legenda, játékos vagy verseny…',
     sortClosest: 'Legközelebb hozzám', sortRecent: 'Legfrissebb verseny', sortCost: 'Legolcsóbb befejezni', onlyComplete: 'Csak ami teljesen összejön',
     newDeck: 'Új deck', deckName: 'Deck neve', createDeck: 'Deck létrehozása',
     deckSource: 'Illeszd be a RiftAtlas deck linkjét vagy kódját, vagy egy listát (pl. „3 Blade Twirler”). Üresen hagyva üres decket kezdesz.',
@@ -26,7 +26,7 @@ const TEXT = {
     curve: 'Energiaköltség-görbe', avgCost: 'Átlagos költség', avgMight: 'Átlagos Might (egységek)', bannedInDeck: '{count} BANNED lap van a deckben – versenyen nem játszható így.',
   },
   en: {
-    back: '← Collection', tabEvents: 'Tournament decks', tabMine: 'My decks', searchDecks: 'Legend, player or event…',
+    back: '← Collection', tabEvents: 'Tournament decks', tabMine: 'My decks', tabBuilder: 'Generator', searchDecks: 'Legend, player or event…',
     sortClosest: 'Closest to me', sortRecent: 'Most recent event', sortCost: 'Cheapest to finish', onlyComplete: 'Only decks I can build',
     newDeck: 'New deck', deckName: 'Deck name', createDeck: 'Create deck',
     deckSource: 'Paste a RiftAtlas deck link or code, or a list (e.g. "3 Blade Twirler"). Leave empty for a blank deck.',
