@@ -44,7 +44,8 @@ const TEXT = {
     n_source: 'A séma {decks} versenypakliból tanult ({events} verseny). A profik ezt a legendet inkább {natural} stílusban játsszák, most {style} szerint súlyoztam.',
     n_sourceAuto: 'A séma {decks} versenypakliból tanult ({events} verseny). A profik ezt a legendet inkább {natural} stílusban játsszák, ehhez igazodtam.',
     n_noData: 'Ehhez a legendhez nincs friss versenypakli, ezért egy általános {style} sablon és a lapok értékei alapján építettem. Ez kísérleti pakli.',
-    n_proBase: 'Alap: {player} listája ({rank}. hely). A tiltott vagy hiányzó lapok helyére a séma legjobb lapjai kerültek.',
+    n_proBase: 'Alap: {player} listája ({rank}. hely).',
+    n_proBaseBanned: 'Alap: {player} listája ({rank}. hely). Ez még a tiltás előtti lista volt, a {banned} tiltott lap helyére a séma szerinti legjobb lapok kerültek.',
     n_composition: '{unit} egység, {spell} varázslat, {gear} gear. A profik átlaga: {pUnit} / {pSpell} / {pGear}.',
     n_avgCost: 'Átlagos energiaköltség: {mine} (a profiknál {pro}).',
     n_cheapUnits: '{n} db 2–4 energiás egység. A Riot legalább 9-et ajánl, hogy az első körökben legyen mit lerakni.',
@@ -100,7 +101,8 @@ const TEXT = {
     n_source: 'The scheme learned from {decks} tournament decks ({events} events). Pros play this legend mostly as {natural}; weighted for {style} now.',
     n_sourceAuto: 'The scheme learned from {decks} tournament decks ({events} events). Pros play this legend mostly as {natural}, and so does this deck.',
     n_noData: 'No recent tournament decks for this legend, so it uses a general {style} template and card quality. Experimental deck.',
-    n_proBase: 'Base: {player}\'s list (#{rank}). Banned or missing cards were replaced with the scheme\'s best cards.',
+    n_proBase: 'Base: {player}\'s list (#{rank}).',
+    n_proBaseBanned: 'Base: {player}\'s list (#{rank}). It is from before the ban; its {banned} banned cards were replaced with the scheme\'s best picks.',
     n_composition: '{unit} units, {spell} spells, {gear} gear. Pro average: {pUnit} / {pSpell} / {pGear}.',
     n_avgCost: 'Average energy cost: {mine} (pros: {pro}).',
     n_cheapUnits: '{n} units costing 2–4. Riot suggests at least 9 so you have plays in the first turns.',
@@ -240,6 +242,7 @@ function curveHtml(lines) {
     `<div class="curve-col"><span class="curve-n">${n || ''}</span><span class="curve-bar" style="--h:${Math.round(n / max * 100)}%"></span><span class="curve-x">${i === 7 ? '7+' : i}</span></div>`).join('')}</div>`;
 }
 function noteText(note) {
+  if (note.code === 'proBase' && note.vars.banned) return t('n_proBaseBanned', note.vars);
   if (note.code === 'core') return t(note.kind === 'ok' ? 'n_core_ok' : 'n_core_warn', note.vars);
   const vars = {...note.vars};
   if (vars.over) vars.over = money(Number(vars.over));

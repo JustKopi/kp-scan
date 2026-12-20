@@ -52,6 +52,14 @@ const rich = buildDeck(ctx, {legendKey: nameKey(fx.ids.renekton.name), mode: 'bu
 const value = res => res.lines.reduce((s, l) => s + l.value * l.count, 0);
 check(value(rich) >= value(cheap), 'more budget should not make a weaker deck');
 console.log('value budget 0 vs 50:', value(cheap).toFixed(2), value(rich).toFixed(2));
+// Pro list from before a ban: banned cards are replaced, deck stays legal and 40 cards.
+const fx2 = makeFixture();
+for (const d of fx2.decks.decks) d.cards.push([fx2.ids.bannedFury.code, 3]);
+const ctx2 = prepare(fx2);
+const pro = buildDeck(ctx2, {legendKey: nameKey(fx2.ids.renekton.name), mode: 'pro'});
+verify(pro, 'pro list with banned cards', {legend: fx2.ids.renekton, mode: 'pro'});
+check(pro.notes.some(n => n.code === 'proBase' && n.vars.banned === 3), 'proBase note should count banned copies');
+check(pro.banned.some(b => b.card.name === 'Stellacorn Herder' && b.played > 0), 'pre-ban usage missing');
 console.log('suggest:', suggestLegends(ctx).map(s => `${s.legend.card.name} ${s.result.percent}%`).join(' | '));
 console.log('notes:', JSON.stringify(rich.notes.map(n => n.code + ':' + n.kind)));
 console.log(failures ? `${failures} FAILURES` : 'all checks passed');

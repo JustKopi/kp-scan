@@ -321,7 +321,7 @@ const copyFactor = (cand, k, experimental) => {
 
 /* ---------- deck assembly ---------- */
 // mode 'own': only owned copies. 'best': ignore ownership. 'budget': own first, then buy upgrades.
-function assemble(ctx, scheme, cands, {mode, experimental, forced = new Map(), championKey}) {
+function assemble(ctx, scheme, cands, {mode, experimental, forced = new Map(), championKey, seedLines = null}) {
   const t = scheme.template;
   const deck = new Map(); // key -> {cand, count, reasons:Set}
   const groupCount = {unit: 0, spell: 0, gear: 0, other: 0};
@@ -345,6 +345,11 @@ function assemble(ctx, scheme, cands, {mode, experimental, forced = new Map(), c
   };
   const champ = byKey.get(championKey);
   if (champ) add(champ, 'champion');
+  if (seedLines) for (const [key, n] of seedLines) {
+    const cand = byKey.get(key);
+    if (!cand) continue;
+    while ((deck.get(key)?.count || 0) < n && size < LIMITS.main && allowed(cand, (deck.get(key)?.count || 0) + 1)) add(cand, 'pro');
+  }
   for (const [key, n] of forced) {
     const cand = byKey.get(key);
     if (!cand) continue;
@@ -416,7 +421,7 @@ export function buildDeck(ctx, {legendKey, style = 'auto', mode = 'budget', budg
   if (mode === 'pro') {
     proDeck = pickProDeck(ctx, scheme);
     if (!proDeck) return buildDeck(ctx, {legendKey, style, mode: 'best', budget, experimental, forced, exclude, sideboard, seed});
-    result = fromProDeck(ctx, scheme, cands, proDeck, experimental);
+    result = fromProDeck(ctx, scheme, cands, proDeck, experimental, championCand?.key);
   } else {
     const own = mode === 'own' || mode === 'budget';
     result = assemble(ctx, scheme, cands, {mode: own ? 'own' : 'best', experimental, forced, championKey: championCand?.key});
@@ -556,6 +561,7 @@ function lineOf(ctx, scheme, entry) {
   if (!pro && !cand.glob && !cand.syn.words.length) reasons.push({code: 'filler'});
   if (entry.reasons.has('bought')) reasons.push({code: 'bought'});
   if (entry.reasons.has('fill')) reasons.push({code: 'fill'});
+  if (entry.reasons.has('pro') && reasons.length < 3) reasons.push({code: 'pro'});
   return {key: cand.key, card: cand.card, count, group: cand.group === 'other' ? 'gear' : cand.group, have: Math.min(count, cand.owned),
     price: cand.price, value: cand.value, reasons};
 }
@@ -568,34 +574,21 @@ function pickProDeck(ctx, scheme) {
     let need = 0, have = 0;
     for (const l of deck.lines) { need += l.count; have += Math.min(l.count, ctx.ownedCount(l.key)); }
     const rank = Number(deck.raw.rank) || 16;
-    const score = (legal ? 1 : 0.6) * (0.55 * (have / (need || 1)) + 0.45 / (1 + 0.15 * (rank - 1)));
+    const bannedCopies = deck.lines.filter(l => ctx.isBanned(l.key)).reduce((n, l) => n + l.count, 0);
+    const score = (legal ? 1 : 0.25 / (1 + bannedCopies / 6)) * (0.55 * (have / (need || 1)) + 0.45 / (1 + 0.15 * (rank - 1)));
     if (!best || score > best.score) best = {deck, score};
   });
   return best?.deck || null;
 }
-function fromProDeck(ctx, scheme, cands, deck, experimental) {
-  const byKey = new Map(cands.map(c => [c.key, c]));
-  const out = new Map();
-  let size = 0;
-  for (const line of deck.lines) {
-    if (!isMainGroup(line.group)) continue;
-    const cand = byKey.get(line.key);
-    if (!cand) continue; // banned or illegal now: replaced below
-    const e = out.get(line.key) || {cand, count: 0, reasons: new Set(['pro'])};
-    e.count += line.count;
-    if (deck.champion === line.key) e.reasons.add('champion');
-    out.set(line.key, e);
-    size += line.count;
-  }
-  // Refill slots freed by banned cards with the scheme's best legal choices.
-  const sorted = [...cands].sort((a, b) => b.value - a.value);
-  for (const cand of sorted) {
-    if (size >= LIMITS.main) break;
-    const e = out.get(cand.key) || {cand, count: 0, reasons: new Set(['pick'])};
-    while (e.count < LIMITS.copies && size < LIMITS.main) { e.count++; size++; }
-    out.set(cand.key, e);
-  }
-  return {deck: out, size};
+function fromProDeck(ctx, scheme, cands, deck, experimental, championKey) {
+  // The list's own legal cards go in first; slots freed by banned cards are filled the normal way
+  // (type split, curve and copy values of the scheme), not just with the highest values.
+  const seedLines = new Map();
+  for (const line of deck.lines) if (isMainGroup(line.group)) seedLines.set(line.key, (seedLines.get(line.key) || 0) + line.count);
+  const champion = deck.champion && cands.some(c => c.key === deck.champion) ? deck.champion : championKey;
+  const result = assemble(ctx, scheme, cands, {mode: 'best', experimental, championKey: champion, seedLines});
+  const replaced = [...seedLines.keys()].filter(key => ctx.isBanned(key));
+  return {...result, replaced};
 }
 
 /* ---------- runes, battlefields, sideboard ---------- */
@@ -676,7 +669,8 @@ function deckNotes(ctx, scheme, lines, runes, mode, proDeck) {
   const count = g => lines.filter(l => l.group === g).reduce((s, l) => s + l.count, 0);
   if (scheme.decks.length) notes.push({kind: 'info', code: 'source', vars: {decks: scheme.decks.length, events: scheme.events, style: scheme.style, natural: scheme.natural}});
   else notes.push({kind: 'warn', code: 'noData', vars: {style: scheme.style}});
-  if (proDeck) notes.push({kind: 'info', code: 'proBase', vars: {player: proDeck.raw.player || '?', rank: proDeck.raw.rank || '?', event: proDeck.raw.event}});
+  if (proDeck) notes.push({kind: 'info', code: 'proBase', vars: {player: proDeck.raw.player || '?', rank: proDeck.raw.rank || '?', event: proDeck.raw.event,
+    banned: proDeck.lines.filter(l => ctx.isBanned(l.key)).reduce((n, l) => n + l.count, 0)}});
   const t = scheme.template;
   notes.push({kind: 'info', code: 'composition', vars: {unit: count('unit'), spell: count('spell'), gear: count('gear'),
     pUnit: Math.round(t.unit), pSpell: Math.round(t.spell), pGear: Math.round(t.gear)}});
