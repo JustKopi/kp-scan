@@ -26,6 +26,8 @@
 
 <main>
   <form id="builder-form" class="builder-form">
+    <button type="button" class="form-summary" id="form-summary"><span class="lbl" data-t="editSettings">Beállítások</span><span id="form-summary-text"></span><span class="chev">✎</span></button>
+    <div class="form-body">
     <h1 data-t="title">Pakligenerátor</h1>
     <p class="small" data-t="intro">A versenypaklik mintái és a gyűjteményed alapján épít paklit, és minden lapnál megmondja, miért került bele.</p>
 
@@ -43,11 +45,16 @@
       </div>
     </fieldset>
 
-    <label class="field"><span data-t="source">Miből építsen?</span>
-      <input type="range" id="mode" name="mode" min="0" max="3" step="1" value="1">
-      <span class="range-labels"><span data-t="modeOwn">Csak saját</span><span data-t="modeBudget">Saját + kevés pénz</span><span data-t="modeBest">Legerősebb</span><span data-t="modePro">Profi lista</span></span>
+    <fieldset class="field">
+      <legend data-t="source">Miből építsen?</legend>
+      <div class="seg seg-2x2" id="mode">
+        <label><input type="radio" name="mode" value="0"><span data-t="modeOwn">Csak saját</span></label>
+        <label><input type="radio" name="mode" value="1" checked><span data-t="modeBudget">Saját + kevés pénz</span></label>
+        <label><input type="radio" name="mode" value="2"><span data-t="modeBest">Legerősebb</span></label>
+        <label><input type="radio" name="mode" value="3"><span data-t="modePro">Profi lista</span></label>
+      </div>
       <small class="field-hint" id="mode-hint"></small>
-    </label>
+    </fieldset>
 
     <label class="field" id="budget-field"><span><span data-t="budget">Költségkeret</span> (<span id="currency">EUR</span>)</span>
       <input type="number" id="budget" name="budget" min="0" step="1" value="10" inputmode="decimal">
@@ -73,6 +80,7 @@
       <button type="submit" class="primary" id="generate" data-t="generate">Pakli generálása</button>
     </div>
     <p class="small" id="data-meta"></p>
+    </div>
   </form>
 
   <section id="suggestions" hidden></section>

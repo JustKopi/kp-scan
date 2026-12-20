@@ -62,6 +62,17 @@ const TEXT = {
     bannedOwn: 'Ennek a championnak a saját lapja, régen erősítette volna ezt a paklit', bannedFit: 'Illett volna ehhez a paklihoz',
     bannedPlayed: 'A legend tiltás előtti versenypaklijainak {pct}%-ában még benne volt',
     pricesMissing: 'Az árak most nem töltődtek be, ezért a költségek nem látszanak. Töltsd újra az oldalt.',
+    noCompare: 'Nincs mihez mérni', noCompareHint: 'Ehhez a legendhez nincs friss versenypakli, ezért a pakli erősségét nem tudom versenylistához mérni.',
+    lvl_pro: 'Versenyszint', lvl_close: 'Közel a versenyszinthez', lvl_near: 'Játszható, de gyengébb', lvl_far: 'Messze a versenypakliktól',
+    beaten: 'Jobb vagy ugyanolyan, mint a versenypaklik {pct}%-a ({n} pakliból)', beatenNone: 'Egyik versenypaklit sem éri el: a leggyengébb is {min} pontos ({n} pakliból)', proRange: 'Versenypaklik: {min}–{max}', proMedian: 'Középérték: {v}', yours: 'A tiéd',
+    whatScore: 'Mit jelent ez a szám?',
+    scoreExplain: 'Azt méri, mennyire azt játssza a pakli, amit a profik ezzel a legenddel: minden lap annyit ér, ahány versenypakliban szerepel, a profi példányszámig. 100 = a lehető legjobb 40 lap. Ugyanezzel a mércével pontoztam az összes versenypaklit is (mindegyiket a saját „szavazata” nélkül), ezért a két szám összevethető. Amit nem mér: a jó új ötleteket és a játékos tudását.',
+    cmpTitle: 'Legközelebbi versenydeck', cmpScore: 'Ennek a paklinak a pontszáma: {score}/100', overlapText: 'A main deck {pct}%-a egyezik vele.',
+    onlyTheirs: 'Nekik van, neked nincs', onlyMine: 'Neked van, nekik nincs', noDiff: 'Nincs eltérés.', haveIt: 'megvan', openAtlas: 'Megnyitás a RiftAtlason ↗',
+    bestPro: 'A legmagasabb pontszámú versenydeck: {label} ({score}/100).', rank: '{rank}. hely',
+    kpiOwned: 'lap megvan', kpiBuy: 'vásárlás', kpiAvg: 'átl. költség', againShort: 'Másik', saveShort: 'Mentés', copyShort: 'Lista',
+    tapHint: 'Koppints egy lapra, és megmutatja, miért került bele.', warnN: '{n} figyelmeztetés', ownCount: '{have}/{count} megvan',
+    suggestLine2: 'Erősség {score} · {percent}% megvan · {cost}', editSettings: 'Beállítások', summaryAuto: 'ajánlás',
     s_aggro: 'aggro', s_midrange: 'midrange', s_control: 'control',
     deckName: '{legend} – generált ({style})',
   },
@@ -119,6 +130,17 @@ const TEXT = {
     bannedOwn: 'It is this champion\'s own card and used to make this deck stronger', bannedFit: 'It would have fit this deck',
     bannedPlayed: 'It was in {pct}% of this legend\'s tournament decks before the ban',
     pricesMissing: 'Prices did not load, so costs are not shown. Reload the page.',
+    noCompare: 'Nothing to compare with', noCompareHint: 'There are no recent tournament decks for this legend, so the deck cannot be measured against one.',
+    lvl_pro: 'Tournament level', lvl_close: 'Close to tournament level', lvl_near: 'Playable but weaker', lvl_far: 'Far from tournament decks',
+    beaten: 'As good as or better than {pct}% of tournament decks (out of {n})', beatenNone: 'Below every tournament deck: the weakest scores {min} (out of {n})', proRange: 'Tournament decks: {min}–{max}', proMedian: 'Median: {v}', yours: 'Yours',
+    whatScore: 'What does this number mean?',
+    scoreExplain: 'It measures how much the deck plays what the pros play with this legend: each card is worth the share of tournament decks that run it, up to the usual number of copies. 100 = the best possible 40 cards. Every tournament deck was scored the same way (each without its own vote), so the numbers compare directly. It does not measure good new ideas or player skill.',
+    cmpTitle: 'Closest tournament deck', cmpScore: 'This deck scores {score}/100', overlapText: '{pct}% of the main deck is the same.',
+    onlyTheirs: 'They have, you don\'t', onlyMine: 'You have, they don\'t', noDiff: 'No difference.', haveIt: 'owned', openAtlas: 'Open on RiftAtlas ↗',
+    bestPro: 'Highest scoring tournament deck: {label} ({score}/100).', rank: '#{rank}',
+    kpiOwned: 'cards owned', kpiBuy: 'to buy', kpiAvg: 'avg cost', againShort: 'Another', saveShort: 'Save', copyShort: 'List',
+    tapHint: 'Tap a card to see why it is in the deck.', warnN: '{n} warnings', ownCount: '{have}/{count} owned',
+    suggestLine2: 'Strength {score} · {percent}% owned · {cost}', editSettings: 'Settings', summaryAuto: 'suggestion',
     s_aggro: 'aggro', s_midrange: 'midrange', s_control: 'control',
     deckName: '{legend} – generated ({style})',
   },
@@ -192,7 +214,7 @@ function parseList(text) {
 }
 function settings() {
   const form = new FormData($('builder-form'));
-  const mode = MODES[Number(form.get('mode'))] || 'budget';
+  const mode = MODES[Number(form.get('mode') ?? 1)] || 'budget';
   let budget = Number($('budget').value) || 0;
   if (currency() === 'HUF') budget = budget / rate;
   const forced = parseList($('forced').value), exclude = parseList($('exclude').value);
@@ -202,20 +224,20 @@ function settings() {
     experimental: Number(form.get('experimental')) / 100, forced: forced.list, exclude: new Set(exclude.list.keys()), sideboard: $('sideboard').checked};
 }
 function updateForm() {
-  const mode = MODES[Number($('mode').value)];
+  const mode = MODES[Number(new FormData($('builder-form')).get('mode') ?? 1)];
   $('mode-hint').textContent = t('hint_' + mode);
   $('budget-field').hidden = mode !== 'budget';
   $('currency').textContent = currency();
 }
 function persist() {
-  const s = {mode: $('mode').value, budget: $('budget').value, experimental: $('experimental').value, style: new FormData($('builder-form')).get('style'), sideboard: $('sideboard').checked};
+  const s = {mode: new FormData($('builder-form')).get('mode'), budget: $('budget').value, experimental: $('experimental').value, style: new FormData($('builder-form')).get('style'), sideboard: $('sideboard').checked};
   try { localStorage.setItem('builder-settings', JSON.stringify(s)); localStorage.setItem('builder-legend', $('legend').value); } catch {}
 }
 function restore() {
   try {
     const s = JSON.parse(localStorage.getItem('builder-settings') || 'null');
     if (!s) return;
-    $('mode').value = s.mode ?? 1; $('budget').value = s.budget ?? 10; $('experimental').value = s.experimental ?? 20; $('sideboard').checked = !!s.sideboard;
+    const m = document.querySelector(`input[name="mode"][value="${s.mode ?? 1}"]`); if (m) m.checked = true; $('budget').value = s.budget ?? 10; $('experimental').value = s.experimental ?? 20; $('sideboard').checked = !!s.sideboard;
     const radio = document.querySelector(`input[name="style"][value="${s.style}"]`);
     if (radio) radio.checked = true;
   } catch {}
@@ -226,13 +248,13 @@ const reasonText = r => r.code === 'role' ? t('role_' + r.vars.role)
   : t('r_' + r.code, lang === 'hu' && r.vars?.copies ? {...r.vars, copies: r.vars.copies.replace('.', ',')} : r.vars);
 function lineHtml(line, {showReasons = true} = {}) {
   const missing = line.count - line.have;
-  return `<div class="deck-card gen${missing ? ' missing' : ''}">
-    <img loading="lazy" src="${esc(line.card.image || '')}" alt="">
-    <span class="n"><b class="cnt">${line.count}×</b> ${esc(line.card.name)}${line.card.cost != null && ['unit', 'spell', 'gear'].includes(line.group) ? ` <span class="cost-pill">${line.card.cost}</span>` : ''}
-      ${showReasons && line.reasons?.length ? `<small class="why">${line.reasons.slice(0, 3).map(r => esc(reasonText(r))).join(' · ')}</small>` : ''}</span>
-    <span class="have">${line.have}/${line.count}</span>
-    <span class="cost">${missing ? money(line.price == null ? null : line.price * missing) : ''}</span>
-  </div>`;
+  const cost = line.card.cost != null && ['unit', 'spell', 'gear'].includes(line.group) ? `<span class="cost-pill">${line.card.cost}</span>` : '';
+  const why = showReasons && line.reasons?.length ? line.reasons.slice(0, 3).map(r => esc(reasonText(r))).join(' · ') : '';
+  const row = `<img loading="lazy" src="${esc(line.card.image || '')}" alt="">
+    <span class="n">${cost}<b class="cnt">${line.count}×</b> ${esc(line.card.name)}</span>
+    <span class="have">${missing ? `<span class="buy">${money(line.price == null ? null : line.price * missing)}</span>` : '✓'}</span>`;
+  return why ? `<details class="card-row${missing ? ' missing' : ''}"><summary>${row}</summary><p class="why">${why}${missing ? ` · ${esc(t('ownCount', {have: line.have, count: line.count}))}` : ''}</p></details>`
+    : `<div class="card-row${missing ? ' missing' : ''}"><div class="row">${row}</div></div>`;
 }
 function curveHtml(lines) {
   const curve = new Array(8).fill(0);
@@ -252,6 +274,46 @@ function noteText(note) {
   if (vars.natural) vars.natural = styleName(vars.natural);
   return t('n_' + note.code, vars);
 }
+const deckLabel = deck => [deck.player, deck.rank ? t('rank', {rank: deck.rank}) : null, eventName(deck.event)].filter(Boolean).join(' · ');
+const eventName = slug => data.decks.events?.find(e => e.slug === slug)?.name || slug || '';
+// The yardstick: score, where the tournament decks sit, the closest real list and the differences.
+function scoreHtml(c) {
+  if (!c) return `<div class="score-card none"><b>${esc(t('noCompare'))}</b><p class="small">${esc(t('noCompareHint'))}</p></div>`;
+  const pos = v => Math.max(0, Math.min(100, v));
+  return `<div class="score-card ${c.level}">
+    <div class="score-top">
+      <div class="score-num"><b>${c.score}</b><small>/100</small></div>
+      <div class="score-text"><strong>${esc(t('lvl_' + c.level))}</strong><span>${esc(t(c.beaten ? 'beaten' : 'beatenNone', {pct: c.beaten, n: c.count, min: c.min}))}</span></div>
+    </div>
+    <div class="score-scale" aria-hidden="true">
+      <span class="pro-range" style="left:${pos(c.min)}%;width:${pos(c.max) - pos(c.min)}%"></span>
+      <span class="pro-median" style="left:${pos(c.median)}%"></span>
+      <span class="me" style="left:${pos(c.score)}%"></span>
+    </div>
+    <div class="score-legend"><span><i class="sw range"></i>${esc(t('proRange', {min: c.min, max: c.max}))}</span><span><i class="sw median"></i>${esc(t('proMedian', {v: c.median}))}</span><span><i class="sw me"></i>${esc(t('yours'))}</span></div>
+    <details class="explain"><summary>${esc(t('whatScore'))}</summary><p>${esc(t('scoreExplain'))}</p></details>
+  </div>`;
+}
+function diffList(list, cls) {
+  if (!list.length) return `<p class="small">${esc(t('noDiff'))}</p>`;
+  return `<ul class="diff ${cls}">${list.map(d => `<li><span>${d.count}× ${esc(d.card.name)}</span>${cls === 'theirs'
+    ? `<span class="${d.have >= d.count ? 'ok' : 'buy'}">${d.have >= d.count ? esc(t('haveIt')) : money(d.price == null ? null : d.price * Math.max(1, d.count - d.have))}</span>` : ''}</li>`).join('')}</ul>`;
+}
+function compareHtml(c) {
+  if (!c) return '';
+  const cl = c.closest;
+  return `<details class="sec" open><summary><span>${esc(t('cmpTitle'))}</span><b>${cl.overlap}%</b></summary>
+    <p class="cmp-deck"><strong>${esc(deckLabel(cl.deck))}</strong><br><span class="small">${esc(t('cmpScore', {score: cl.score}))}</span></p>
+    <div class="overlap"><span style="width:${cl.overlap}%"></span></div>
+    <p class="small">${esc(t('overlapText', {pct: cl.overlap}))}</p>
+    <div class="diff-cols">
+      <div><h3>${esc(t('onlyTheirs'))} (${cl.onlyTheirs.reduce((s, d) => s + d.count, 0)})</h3>${diffList(cl.onlyTheirs, 'theirs')}</div>
+      <div><h3>${esc(t('onlyMine'))} (${cl.onlyMine.reduce((s, d) => s + d.count, 0)})</h3>${diffList(cl.onlyMine, 'mine')}</div>
+    </div>
+    ${cl.deck.code ? `<a class="ext" href="https://riftatlas.com/decks/view?code=${encodeURIComponent(cl.deck.code)}" target="_blank" rel="noopener">${esc(t('openAtlas'))}</a>` : ''}
+    ${c.best.deck !== cl.deck ? `<p class="small">${esc(t('bestPro', {label: deckLabel(c.best.deck), score: c.best.score}))}</p>` : ''}
+  </details>`;
+}
 function renderResult(result, settingsUsed) {
   last = {result, settingsUsed};
   const group = g => result.lines.filter(l => l.group === g && !l.reasons.some(r => r.code === 'champion'));
@@ -260,56 +322,81 @@ function renderResult(result, settingsUsed) {
   const section = (title, list, opts) => list.length ? `<div class="deck-group">${esc(title)} · ${list.reduce((s, l) => s + l.count, 0)}</div>${sort(list).map(l => lineHtml(l, opts)).join('')}` : '';
   const done = result.need > 0 && result.have >= result.need;
   const icon = {ok: '✓', warn: '⚠', info: '•'};
+  const warns = result.notes.filter(n => n.kind === 'warn').length;
   const upgrades = result.upgrades.filter(u => !u.idea), ideas = result.upgrades.filter(u => u.idea);
   const bannedHtml = result.banned.map(b => `<li>${esc(t(b.date ? 'banned' : 'bannedNoDate', {name: b.card.name, date: b.date || '',
     why: b.played ? t('bannedPlayed', {pct: b.played}) : t(b.own ? 'bannedOwn' : 'bannedFit'), replacements: b.replacements.join(', ') || '—'}))}</li>`).join('');
-  $('result').innerHTML = `<article class="deck gen-deck">
-    <div class="deck-head">
-      <img src="${esc(result.legend.card.image || '')}" alt="">
-      <span class="deck-title"><strong>${esc(result.legend.card.name)}</strong><small>${esc(result.champion?.name || '')} · ${esc(styleName(result.scheme.style))}</small></span>
-      <span class="deck-percent${done ? ' done' : ''}">${result.percent}%</span>
-    </div>
-    <div class="deck-bar${done ? ' done' : ''}" style="--p:${result.percent}%"><span></span></div>
-    <div class="deck-meta">${esc(t('owned', {have: result.have, need: result.need}))} · ${done ? esc(t('complete')) : esc(t('toBuy', {price: money(result.cost)})) + (result.unpriced ? ' +' : '')}</div>
-    <div class="deck-actions">
-      <button type="button" data-action="again">${esc(t('again'))}</button>
-      <button type="button" data-action="save">${esc(t('save'))}</button>
-      <button type="button" data-action="copy">${esc(t('copy'))}</button>
-    </div>
-
-    <h2>${esc(t('why'))}</h2>
-    <ul class="notes">${result.notes.map(n => `<li class="note ${n.kind}"><span>${icon[n.kind] || '•'}</span> ${esc(noteText(n))}</li>`).join('')}</ul>
-    ${curveHtml(result.lines)}
-
-    <h2>${esc(t('cards'))}</h2>
-    <div class="deck-cards">
-      ${section(t('legendG'), [result.legend], {showReasons: false})}
-      ${section(t('championG'), champion)}
-      ${section(t('unit'), group('unit'))}
-      ${section(t('spell'), group('spell'))}
-      ${section(t('gear'), group('gear'))}
-      ${section(t('battlefield'), result.battlefields.map(b => b.line))}
-      ${section(t('rune'), result.runes.lines)}
-      ${section(t('side'), result.sideboard)}
+  const main = result.lines.reduce((s, l) => s + l.count, 0);
+  let costSum = 0, costN = 0;
+  for (const l of result.lines) if (l.card.cost != null) { costSum += l.card.cost * l.count; costN += l.count; }
+  const avg = (costSum / (costN || 1)).toFixed(1);
+  $('result').innerHTML = `<article class="gen-deck">
+    <div class="sum-card">
+      <div class="deck-head">
+        <img src="${esc(result.legend.card.image || '')}" alt="">
+        <span class="deck-title"><strong>${esc(result.legend.card.name)}</strong><small>${esc(result.champion?.name || '')} · ${esc(styleName(result.scheme.style))}</small></span>
+      </div>
+      ${scoreHtml(result.compare)}
+      <div class="kpis">
+        <div><b class="${done ? 'ok' : ''}">${result.have}/${result.need}</b><small>${esc(t('kpiOwned'))}</small></div>
+        <div><b>${done ? '0' : money(result.cost)}${result.unpriced && !done ? '+' : ''}</b><small>${esc(t('kpiBuy'))}</small></div>
+        <div><b>${lang === 'hu' ? avg.replace('.', ',') : avg}</b><small>${esc(t('kpiAvg'))}</small></div>
+      </div>
+      <div class="sum-actions">
+        <button type="button" data-action="again">🎲 ${esc(t('againShort'))}</button>
+        <button type="button" data-action="save">💾 ${esc(t('saveShort'))}</button>
+        <button type="button" data-action="copy">📋 ${esc(t('copyShort'))}</button>
+      </div>
     </div>
 
-    ${upgrades.length ? `<h2>${esc(t('better'))}</h2><p class="small">${esc(t('betterHint'))}</p><ul class="upgrades">${upgrades.map(u =>
-      `<li><img loading="lazy" src="${esc(u.card.image || '')}" alt=""><span><b>${u.count}× ${esc(u.card.name)}</b>${u.replacesAll?.length ? `<small>${esc(t('replaces', {name: [...new Set(u.replacesAll.map(c => c.name))].join(', ')}))}</small>` : ''}</span><span class="cost">${money(u.price == null ? null : u.price * u.count)}</span></li>`).join('')}</ul>
-      <p class="small upgrade-total">${esc(t('allTogether', {price: money(upgrades.reduce((s, u) => s + (u.price || 0) * u.count, 0))}))}</p>` : ''}
-    ${ideas.length ? `<h2>${esc(t('ideas'))}</h2><ul class="upgrades">${ideas.map(u =>
-      `<li><img loading="lazy" src="${esc(u.card.image || '')}" alt=""><span><b>+${u.extra || 1}× ${esc(u.card.name)}</b></span><span class="cost">${money(u.price == null ? null : u.price * (u.extra || 1))}</span></li>`).join('')}</ul>` : ''}
-    ${bannedHtml ? `<h2>${esc(t('bannedTitle'))}</h2><ul class="notes banned">${bannedHtml}</ul>` : ''}
+    ${compareHtml(result.compare)}
+
+    <details class="sec" open><summary><span>${esc(t('cards'))}</span><b>${main} + 3 + 12</b></summary>
+      <p class="small tap-hint">${esc(t('tapHint'))}</p>
+      <div class="deck-cards">
+        ${section(t('legendG'), [result.legend], {showReasons: false})}
+        ${section(t('championG'), champion)}
+        ${section(t('unit'), group('unit'))}
+        ${section(t('spell'), group('spell'))}
+        ${section(t('gear'), group('gear'))}
+        ${section(t('battlefield'), result.battlefields.map(b => b.line))}
+        ${section(t('rune'), result.runes.lines)}
+        ${section(t('side'), result.sideboard)}
+      </div>
+    </details>
+
+    <details class="sec"><summary><span>${esc(t('why'))}</span><b class="${warns ? 'warn' : 'ok'}">${warns ? esc(t('warnN', {n: warns})) : '✓'}</b></summary>
+      <ul class="notes">${result.notes.map(n => `<li class="note ${n.kind}"><span>${icon[n.kind] || '•'}</span> ${esc(noteText(n))}</li>`).join('')}</ul>
+      ${curveHtml(result.lines)}
+    </details>
+
+    ${upgrades.length ? `<details class="sec"><summary><span>${esc(t('better'))}</span><b>${money(upgrades.reduce((s, u) => s + (u.price || 0) * u.count, 0))}</b></summary>
+      <p class="small">${esc(t('betterHint'))}</p><ul class="upgrades">${upgrades.map(u =>
+      `<li><img loading="lazy" src="${esc(u.card.image || '')}" alt=""><span><b>${u.count}× ${esc(u.card.name)}</b>${u.replacesAll?.length ? `<small>${esc(t('replaces', {name: [...new Set(u.replacesAll.map(c => c.name))].join(', ')}))}</small>` : ''}</span><span class="cost">${money(u.price == null ? null : u.price * u.count)}</span></li>`).join('')}</ul></details>` : ''}
+    ${ideas.length ? `<details class="sec"><summary><span>${esc(t('ideas'))}</span><b>${ideas.length}</b></summary><ul class="upgrades">${ideas.map(u =>
+      `<li><img loading="lazy" src="${esc(u.card.image || '')}" alt=""><span><b>+${u.extra || 1}× ${esc(u.card.name)}</b></span><span class="cost">${money(u.price == null ? null : u.price * (u.extra || 1))}</span></li>`).join('')}</ul></details>` : ''}
+    ${bannedHtml ? `<details class="sec"><summary><span>${esc(t('bannedTitle'))}</span><b>${result.banned.length}</b></summary><ul class="notes banned">${bannedHtml}</ul></details>` : ''}
   </article>`;
 }
 function renderSuggestions(list, s) {
   const box = $('suggestions');
   box.hidden = false;
-  box.innerHTML = `<h2>${esc(t('suggestTitle'))}</h2><ol class="deck-list">${list.map((item, i) => `<li class="deck">
-    <div class="deck-head"><img src="${esc(item.legend.card.image || '')}" alt="">
-      <span class="deck-title"><strong>${esc(item.legend.card.name)}</strong><small>${esc(t('suggestLine', {percent: item.result.percent, cost: t('toBuy', {price: money(item.result.cost)})}))}${item.legend.decks ? ' · ' + esc(t('decksN', {n: item.legend.decks})) : ''}</small></span>
-      <button type="button" data-pick="${esc(item.legend.key)}" class="${i ? '' : 'primary'}">${esc(t('suggestPick'))}</button></div></li>`).join('')}</ol>`;
+  box.innerHTML = `<h2>${esc(t('suggestTitle'))}</h2><ol class="sugg">${list.map((item, i) => `<li>
+    <button type="button" data-pick="${esc(item.legend.key)}" class="${i ? '' : 'first'}">
+      <img src="${esc(item.legend.card.image || '')}" alt="">
+      <span><strong>${esc(item.legend.card.name)}</strong><small>${esc(t('suggestLine2', {score: item.result.compare ? item.result.compare.score : '—', percent: item.result.percent, cost: money(item.result.cost)}))}</small></span>
+      <span class="go">›</span></button></li>`).join('')}</ol>`;
   if (list[0]) renderResult(list[0].result, s);
 }
+
+function collapseForm(collapsed) {
+  const s = settings();
+  const legend = s.legend === '__suggest' ? t('summaryAuto') : (ctx.printing(s.legend)?.name || '').split(' - ')[0];
+  const mode = t({own: 'modeOwn', budget: 'modeBudget', best: 'modeBest', pro: 'modePro'}[s.mode]);
+  $('form-summary-text').textContent = [legend, s.style === 'auto' ? t('styleAuto') : styleName(s.style), mode + (s.mode === 'budget' ? ' ' + money(s.budget) : '')].join(' · ');
+  $('builder-form').classList.toggle('collapsed', collapsed);
+}
+$('form-summary').addEventListener('click', () => collapseForm(false));
 
 /* ---------- actions ---------- */
 async function generate({variant = false} = {}) {
@@ -329,6 +416,7 @@ async function generate({variant = false} = {}) {
       $('suggestions').hidden = true;
       renderResult(buildDeck(ctx, {...options, legendKey: s.legend}), s);
     }
+    collapseForm(true);
     $('result').scrollIntoView({behavior: 'smooth', block: 'start'});
   } finally {
     button.disabled = false; button.textContent = t('generate');

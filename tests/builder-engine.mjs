@@ -60,6 +60,14 @@ const pro = buildDeck(ctx2, {legendKey: nameKey(fx2.ids.renekton.name), mode: 'p
 verify(pro, 'pro list with banned cards', {legend: fx2.ids.renekton, mode: 'pro'});
 check(pro.notes.some(n => n.code === 'proBase' && n.vars.banned === 3), 'proBase note should count banned copies');
 check(pro.banned.some(b => b.card.name === 'Stellacorn Herder' && b.played > 0), 'pre-ban usage missing');
+// Yardstick: a copied pro list scores like the pros, the own-only deck lower.
+const cmpBest = buildDeck(ctx, {legendKey: nameKey(fx.ids.renekton.name), mode: 'best'}).compare;
+const cmpOwn = buildDeck(ctx, {legendKey: nameKey(fx.ids.renekton.name), mode: 'own'}).compare;
+console.log('compare best:', cmpBest.score, cmpBest.level, `pros ${cmpBest.min}-${cmpBest.median}-${cmpBest.max}`, 'closest', cmpBest.closest.overlap + '%',
+  '| own:', cmpOwn.score, cmpOwn.level, 'closest', cmpOwn.closest.overlap + '%', '+' + cmpOwn.closest.onlyTheirs.length);
+check(cmpBest.score >= cmpOwn.score, 'best deck should score at least the own deck');
+check(cmpBest.score >= cmpBest.median - 5, 'best deck should be near pro level');
+check(buildDeck(ctx, {legendKey: nameKey(fx.ids.viktor.name)}).compare === null, 'no compare without pro decks');
 console.log('suggest:', suggestLegends(ctx).map(s => `${s.legend.card.name} ${s.result.percent}%`).join(' | '));
 console.log('notes:', JSON.stringify(rich.notes.map(n => n.code + ':' + n.kind)));
 console.log(failures ? `${failures} FAILURES` : 'all checks passed');

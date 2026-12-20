@@ -239,7 +239,7 @@ export function learnScheme(ctx, legendKey, {style = 'auto'} = {}) {
   const champText = [...(ctx.byName.get(legendKey) || []), ...[...champions.keys()].flatMap(k => ctx.byName.get(k) || [])];
   const synergyWords = new Set();
   for (const card of champText) for (const k of keywordsOf(card)) synergyWords.add(k);
-  return {legendKey, legend, decks, events: new Set(decks.map(d => d.raw.event)).size, natural, style: target, weights,
+  return {legendKey, legend, decks, events: new Set(decks.map(d => d.raw.event)).size, natural, style: target, weights: weights.map(w => w / total),
     cards, side, champions, battlefields, runeShare, runeCards, template, synergyWords, champion: championOf(legend)};
 }
 const curveFor = avg => {
@@ -521,7 +521,8 @@ export function buildDeck(ctx, {legendKey, style = 'auto', mode = 'budget', budg
   notes.push(...deckNotes(ctx, scheme, lines, runes, mode, proDeck));
   if (mode === 'budget' && money > budget + 0.01) notes.push({kind: 'warn', code: 'overBudget', vars: {over: (money - budget).toFixed(2)}});
   const banned = bannedNotes(ctx, scheme, lines, battlefields, experimental);
-  return {scheme, legend: legendLine, champion: championCand?.card || null, lines, runes, battlefields, sideboard: sideboardLines,
+  const compare = compareToPros(ctx, scheme, lines);
+  return {compare, scheme, legend: legendLine, champion: championCand?.card || null, lines, runes, battlefields, sideboard: sideboardLines,
     notes, banned, upgrades: dedupeUpgrades(upgrades).slice(0, 8), cost: money, unpriced, need, have, proDeck: proDeck?.raw || null,
     percent: need ? Math.floor(have / need * 100) : 0};
 }
@@ -733,6 +734,70 @@ function bannedNotes(ctx, scheme, lines, battlefields, experimental) {
   return result;
 }
 const rolesOfSame = (a, b) => [...rolesOf(a)].some(r => rolesOf(b).has(r));
+
+/* ---------- how good is it: the same yardstick for this deck and every tournament deck ---------- */
+// Meta score 0-100: each copy earns the share of this Legend's tournament decks that play the card
+// (copies beyond what pros usually play earn 30%), divided by the best possible 40 cards.
+// Tournament decks are scored leave-one-out (without their own vote), banned cards earn nothing.
+const mainCounts = lines => {
+  const m = new Map();
+  for (const l of lines) if (isMainGroup(l.group)) m.set(l.key, (m.get(l.key) || 0) + l.count);
+  return m;
+};
+function incWithout(scheme, deckIndex) {
+  const out = new Map();
+  const w = deckIndex == null ? 0 : scheme.weights[deckIndex];
+  const own = deckIndex == null ? null : new Set(scheme.decks[deckIndex].lines.map(l => l.key));
+  for (const [key, e] of scheme.cards) {
+    const inc = w >= 1 ? 0 : (e.inc - (own?.has(key) ? w : 0)) / (1 - w);
+    if (inc > 0) out.set(key, {inc, copies: Math.max(1, Math.round(e.avgCopies))});
+  }
+  return out;
+}
+function metaScore(ctx, counts, incs) {
+  const slot = (e, k) => e.inc * (k <= e.copies ? 1 : 0.3);
+  const best = [];
+  for (const [key, e] of incs) if (!ctx.isBanned(key)) for (let k = 1; k <= LIMITS.copies; k++) best.push(slot(e, k));
+  best.sort((a, b) => b - a);
+  const max = best.slice(0, LIMITS.main).reduce((a, b) => a + b, 0) || 1;
+  let got = 0;
+  for (const [key, n] of counts) {
+    const e = incs.get(key);
+    if (!e || ctx.isBanned(key)) continue;
+    for (let k = 1; k <= Math.min(n, LIMITS.copies); k++) got += slot(e, k);
+  }
+  return Math.round(Math.min(1, got / max) * 100);
+}
+export function compareToPros(ctx, scheme, lines) {
+  if (!scheme.decks.length) return null;
+  const mine = mainCounts(lines);
+  const score = metaScore(ctx, mine, incWithout(scheme, null));
+  const pros = scheme.decks.map((deck, i) => {
+    const counts = mainCounts(deck.lines);
+    let same = 0, total = 0;
+    for (const [key, n] of counts) { total += n; same += Math.min(n, mine.get(key) || 0); }
+    const banned = deck.lines.filter(l => ctx.isBanned(l.key)).reduce((n, l) => n + l.count, 0);
+    return {deck: deck.raw, score: metaScore(ctx, counts, incWithout(scheme, i)), overlap: Math.round(same / (total || LIMITS.main) * 100), banned, counts};
+  });
+  const legal = pros.filter(p => !p.banned);
+  const pool = legal.length >= 3 ? legal : pros;
+  const sorted = pool.map(p => p.score).sort((a, b) => a - b);
+  const q = f => sorted[Math.min(sorted.length - 1, Math.floor(f * (sorted.length - 1) + 0.5))];
+  const beaten = Math.round(pool.filter(p => p.score <= score).length / pool.length * 100);
+  const level = score >= q(0.5) ? 'pro' : score >= q(0.1) ? 'close' : score >= q(0) - 12 ? 'near' : 'far';
+  // Closest real list: most cards in common, better placements win ties.
+  const closest = [...pool].sort((a, b) => b.overlap - a.overlap || (a.deck.rank || 99) - (b.deck.rank || 99))[0];
+  const diff = (from, to) => {
+    const out = [];
+    for (const [key, n] of from) { const d = n - (to.get(key) || 0); if (d > 0) out.push({card: ctx.printing(key), count: d, price: ctx.cheapest(key), have: ctx.ownedCount(key)}); }
+    return out.sort((a, b) => b.count - a.count || a.card.name.localeCompare(b.card.name));
+  };
+  const best = [...pool].sort((a, b) => b.score - a.score)[0];
+  return {score, beaten, level, min: sorted[0], median: q(0.5), max: sorted[sorted.length - 1], count: pool.length, legalOnly: pool === legal,
+    best: {deck: best.deck, score: best.score},
+    closest: {deck: closest.deck, score: closest.score, overlap: closest.overlap,
+      onlyMine: diff(mine, closest.counts), onlyTheirs: diff(closest.counts, mine).filter(x => !ctx.isBanned(nameKey(x.card.name)))}};
+}
 
 /* ---------- Legend suggestions for the collection ---------- */
 export function suggestLegends(ctx, {style = 'auto', budget = 0, limit = 3} = {}) {
