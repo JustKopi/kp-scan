@@ -485,7 +485,7 @@ export function buildDeck(ctx, {legendKey, style = 'auto', mode = 'budget', budg
     // best / pro: what the ideal deck would add on top of a pro list is shown as ideas.
     for (const [key, e] of ideal.deck) {
       const have = result.deck.get(key)?.count || 0;
-      if (e.count > have && e.cand.value > 0.3) upgrades.push({key, card: e.cand.card, price: e.cand.price, gain: e.cand.value, cand: e.cand, idea: true});
+      if (e.count > have && e.cand.value > 0.3) upgrades.push({key, card: e.cand.card, price: e.cand.price, gain: e.cand.value, cand: e.cand, idea: true, extra: e.count - have});
     }
   }
   upgrades.sort((a, b) => b.gain - a.gain);
@@ -709,6 +709,7 @@ function bannedNotes(ctx, scheme, lines, battlefields, experimental) {
     const group = groupOf(card);
     if (group === 'legend' || group === 'rune' || /token/.test(lower(card))) continue;
     const own = isChampion(card) || isSignature(card);
+    const played = scheme.cards.get(key)?.inc || scheme.battlefields.get(key) || 0; // pre-ban decks of this Legend
     let pool;
     if (group === 'battlefield') {
       if (synergyOf(card, scheme).words.length < 2 && !scheme.battlefields.get(key)) continue;
@@ -716,18 +717,18 @@ function bannedNotes(ctx, scheme, lines, battlefields, experimental) {
     } else {
       if (!realDomains(card).every(d => domains.has(d))) continue;
       if (own && !belongsTo(card, scheme.champion)) continue;
-      if ((isChampion(card) || isSignature(card)) === false && !synergyOf(card, scheme).words.length && !(ctx.global.get(key)?.inc > 0)) continue;
+      if (!own && !played && !synergyOf(card, scheme).words.length && !(ctx.global.get(key)?.inc > 0)) continue;
       pool = lines.filter(l => l.group === (group === 'other' ? 'gear' : group) && !isChampion(l.card));
       const weakestValue = Math.min(...pool.map(l => l.value));
-      if (!own && valueOf(ctx, scheme, card, {experimental}).value <= weakestValue) continue;
+      if (!own && !played && valueOf(ctx, scheme, card, {experimental}).value <= weakestValue) continue;
     }
     if (!pool.length) continue;
     const replacements = [...pool].sort((a, b) => Number(rolesOfSame(b.card, card)) - Number(rolesOfSame(a.card, card))
       || Math.abs((a.card.cost ?? 3) - (card.cost ?? 3)) - Math.abs((b.card.cost ?? 3) - (card.cost ?? 3)) || (b.value || 0) - (a.value || 0))
       .slice(0, 2).map(l => l.card.name);
-    out.push({card, group, date: ctx.banDates.get(key) || null, replacements, own, syn: synergyOf(card, scheme).words.length});
+    out.push({card, group, date: ctx.banDates.get(key) || null, replacements, own, played: Math.round(played * 100), syn: synergyOf(card, scheme).words.length});
   }
-  out.sort((a, b) => Number(b.own) - Number(a.own) || Number(a.group === 'battlefield') - Number(b.group === 'battlefield') || b.syn - a.syn);
+  out.sort((a, b) => b.played - a.played || Number(b.own) - Number(a.own) || Number(a.group === 'battlefield') - Number(b.group === 'battlefield') || b.syn - a.syn);
   const result = [];
   let fields = 0;
   for (const note of out) {

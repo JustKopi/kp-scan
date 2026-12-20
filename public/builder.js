@@ -59,6 +59,8 @@ const TEXT = {
     banned: '{name} {date} óta tiltott. {why}, de már nem játszható. Ebben a pakliban a helyén: {replacements}.',
     bannedNoDate: '{name} tiltott. {why}, de már nem játszható. Ebben a pakliban a helyén: {replacements}.',
     bannedOwn: 'Ennek a championnak a saját lapja, régen erősítette volna ezt a paklit', bannedFit: 'Illett volna ehhez a paklihoz',
+    bannedPlayed: 'A legend tiltás előtti versenypaklijainak {pct}%-ában még benne volt',
+    pricesMissing: 'Az árak most nem töltődtek be, ezért a költségek nem látszanak. Töltsd újra az oldalt.',
     s_aggro: 'aggro', s_midrange: 'midrange', s_control: 'control',
     deckName: '{legend} – generált ({style})',
   },
@@ -113,6 +115,8 @@ const TEXT = {
     banned: '{name} is banned since {date}. {why}, but it is no longer legal. In this deck its place goes to: {replacements}.',
     bannedNoDate: '{name} is banned. {why}, but it is no longer legal. In this deck its place goes to: {replacements}.',
     bannedOwn: 'It is this champion\'s own card and used to make this deck stronger', bannedFit: 'It would have fit this deck',
+    bannedPlayed: 'It was in {pct}% of this legend\'s tournament decks before the ban',
+    pricesMissing: 'Prices did not load, so costs are not shown. Reload the page.',
     s_aggro: 'aggro', s_midrange: 'midrange', s_control: 'control',
     deckName: '{legend} – generated ({style})',
   },
@@ -137,8 +141,15 @@ async function loadOwned() {
 }
 async function loadData() {
   const getJSON = url => fetch(url, {cache: 'no-cache'}).then(r => r.ok ? r.json() : Promise.reject(new Error(url)));
+  const loadPrices = async () => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try { const p = await store.loadPrices(); if (Object.keys(p.prices || {}).length) return p; } catch {}
+      await new Promise(r => setTimeout(r, 800 * (attempt + 1)));
+    }
+    return {prices: {}};
+  };
   const [catalog, prices, decks, banlist] = await Promise.all([
-    store.loadCatalog(), store.loadPrices().catch(() => ({prices: {}})),
+    store.loadCatalog(), loadPrices(),
     getJSON(store.dataUrl('decks.json')).catch(() => ({decks: [], events: []})),
     getJSON(new URL('banlist.json', document.baseURI).href).catch(() => ({cards: []})),
   ]);
@@ -248,7 +259,7 @@ function renderResult(result, settingsUsed) {
   const icon = {ok: '✓', warn: '⚠', info: '•'};
   const upgrades = result.upgrades.filter(u => !u.idea), ideas = result.upgrades.filter(u => u.idea);
   const bannedHtml = result.banned.map(b => `<li>${esc(t(b.date ? 'banned' : 'bannedNoDate', {name: b.card.name, date: b.date || '',
-    why: t(b.own ? 'bannedOwn' : 'bannedFit'), replacements: b.replacements.join(', ') || '—'}))}</li>`).join('');
+    why: b.played ? t('bannedPlayed', {pct: b.played}) : t(b.own ? 'bannedOwn' : 'bannedFit'), replacements: b.replacements.join(', ') || '—'}))}</li>`).join('');
   $('result').innerHTML = `<article class="deck gen-deck">
     <div class="deck-head">
       <img src="${esc(result.legend.card.image || '')}" alt="">
@@ -283,7 +294,7 @@ function renderResult(result, settingsUsed) {
       `<li><img loading="lazy" src="${esc(u.card.image || '')}" alt=""><span><b>${u.count}× ${esc(u.card.name)}</b>${u.replacesAll?.length ? `<small>${esc(t('replaces', {name: [...new Set(u.replacesAll.map(c => c.name))].join(', ')}))}</small>` : ''}</span><span class="cost">${money(u.price == null ? null : u.price * u.count)}</span></li>`).join('')}</ul>
       <p class="small upgrade-total">${esc(t('allTogether', {price: money(upgrades.reduce((s, u) => s + (u.price || 0) * u.count, 0))}))}</p>` : ''}
     ${ideas.length ? `<h2>${esc(t('ideas'))}</h2><ul class="upgrades">${ideas.map(u =>
-      `<li><img loading="lazy" src="${esc(u.card.image || '')}" alt=""><span><b>${esc(u.card.name)}</b></span><span class="cost">${money(u.price)}</span></li>`).join('')}</ul>` : ''}
+      `<li><img loading="lazy" src="${esc(u.card.image || '')}" alt=""><span><b>+${u.extra || 1}× ${esc(u.card.name)}</b></span><span class="cost">${money(u.price == null ? null : u.price * (u.extra || 1))}</span></li>`).join('')}</ul>` : ''}
     ${bannedHtml ? `<h2>${esc(t('bannedTitle'))}</h2><ul class="notes banned">${bannedHtml}</ul>` : ''}
   </article>`;
 }
@@ -379,6 +390,7 @@ async function boot() {
   }
   fillLegends(); updateForm();
   const fetched = data.decks.fetchedAt ? new Date(data.decks.fetchedAt).toLocaleDateString(lang === 'hu' ? 'hu-HU' : 'en-GB') : '—';
-  $('data-meta').textContent = t('dataMeta', {decks: ctx.tournament.length, events: ctx.events.size, cards: ctx.byName.size, date: fetched});
+  $('data-meta').textContent = t('dataMeta', {decks: ctx.tournament.length, events: ctx.events.size, cards: ctx.byName.size, date: fetched})
+    + (Object.keys(data.prices).length ? '' : ' · ⚠ ' + t('pricesMissing'));
 }
 boot();
