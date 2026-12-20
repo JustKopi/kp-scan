@@ -65,8 +65,8 @@ const TEXT = {
     noCompare: 'Nincs mihez mérni', noCompareHint: 'Ehhez a legendhez nincs friss versenypakli, ezért a pakli erősségét nem tudom versenylistához mérni.',
     lvl_pro: 'Versenyszint', lvl_close: 'Közel a versenyszinthez', lvl_near: 'Játszható, de gyengébb', lvl_far: 'Messze a versenypakliktól',
     beaten: 'Jobb vagy ugyanolyan, mint a versenypaklik {pct}%-a ({n} pakliból)', beatenNone: 'Egyik versenypaklit sem éri el: a leggyengébb is {min} pontos ({n} pakliból)', proRange: 'Versenypaklik: {min}–{max}', proMedian: 'Középérték: {v}', yours: 'A tiéd',
-    whatScore: 'Mit jelent ez a szám?',
-    scoreExplain: 'Azt méri, mennyire azt játssza a pakli, amit a profik ezzel a legenddel: minden lap annyit ér, ahány versenypakliban szerepel, a profi példányszámig. 100 = a lehető legjobb 40 lap. Ugyanezzel a mércével pontoztam az összes versenypaklit is (mindegyiket a saját „szavazata” nélkül), ezért a két szám összevethető. Amit nem mér: a jó új ötleteket és a játékos tudását.',
+    whatScore: 'Mit jelent ez a szám?', fewDecks: 'Csak {n} versenypakli van ehhez a legendhez, ezért a pontszám bizonytalan.',
+    scoreExplain: 'Azt méri, mennyire azt játssza a pakli, amit a profik ezzel a legenddel: minden lap annyit ér, ahány versenypakliban szerepel, a profi példányszámig. 100 = a lehető legjobb 40 lap. Ugyanezzel a mércével pontoztam az összes versenypaklit is (mindegyiket a saját „szavazata” nélkül), ezért a két szám összevethető. Amit nem mér: a jó új ötleteket és a játékos tudását. Azt sem, ki nyer: egy legenden belül a helyezést a decklista alapján nem lehet megjósolni, azt a játékos és a párosítások döntik el.',
     cmpTitle: 'Legközelebbi versenydeck', cmpScore: 'Ennek a paklinak a pontszáma: {score}/100', overlapText: 'A main deck {pct}%-a egyezik vele.',
     onlyTheirs: 'Nekik van, neked nincs', onlyMine: 'Neked van, nekik nincs', noDiff: 'Nincs eltérés.', haveIt: 'megvan', openAtlas: 'Megnyitás a RiftAtlason ↗',
     bestPro: 'A legmagasabb pontszámú versenydeck: {label} ({score}/100).', rank: '{rank}. hely',
@@ -133,8 +133,8 @@ const TEXT = {
     noCompare: 'Nothing to compare with', noCompareHint: 'There are no recent tournament decks for this legend, so the deck cannot be measured against one.',
     lvl_pro: 'Tournament level', lvl_close: 'Close to tournament level', lvl_near: 'Playable but weaker', lvl_far: 'Far from tournament decks',
     beaten: 'As good as or better than {pct}% of tournament decks (out of {n})', beatenNone: 'Below every tournament deck: the weakest scores {min} (out of {n})', proRange: 'Tournament decks: {min}–{max}', proMedian: 'Median: {v}', yours: 'Yours',
-    whatScore: 'What does this number mean?',
-    scoreExplain: 'It measures how much the deck plays what the pros play with this legend: each card is worth the share of tournament decks that run it, up to the usual number of copies. 100 = the best possible 40 cards. Every tournament deck was scored the same way (each without its own vote), so the numbers compare directly. It does not measure good new ideas or player skill.',
+    whatScore: 'What does this number mean?', fewDecks: 'Only {n} tournament decks for this legend, so the score is uncertain.',
+    scoreExplain: 'It measures how much the deck plays what the pros play with this legend: each card is worth the share of tournament decks that run it, up to the usual number of copies. 100 = the best possible 40 cards. Every tournament deck was scored the same way (each without its own vote), so the numbers compare directly. It does not measure good new ideas or player skill, nor who wins: within one legend, placement cannot be predicted from the list; players and pairings decide it.',
     cmpTitle: 'Closest tournament deck', cmpScore: 'This deck scores {score}/100', overlapText: '{pct}% of the main deck is the same.',
     onlyTheirs: 'They have, you don\'t', onlyMine: 'You have, they don\'t', noDiff: 'No difference.', haveIt: 'owned', openAtlas: 'Open on RiftAtlas ↗',
     bestPro: 'Highest scoring tournament deck: {label} ({score}/100).', rank: '#{rank}',
@@ -291,6 +291,7 @@ function scoreHtml(c) {
       <span class="me" style="left:${pos(c.score)}%"></span>
     </div>
     <div class="score-legend"><span><i class="sw range"></i>${esc(t('proRange', {min: c.min, max: c.max}))}</span><span><i class="sw median"></i>${esc(t('proMedian', {v: c.median}))}</span><span><i class="sw me"></i>${esc(t('yours'))}</span></div>
+    ${c.count < 3 ? `<p class="small warn-line">⚠ ${esc(t('fewDecks', {n: c.count}))}</p>` : ''}
     <details class="explain"><summary>${esc(t('whatScore'))}</summary><p>${esc(t('scoreExplain'))}</p></details>
   </div>`;
 }

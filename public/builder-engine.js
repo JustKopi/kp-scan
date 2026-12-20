@@ -150,7 +150,9 @@ export function legalFor(ctx, card, legend) {
   const allowed = new Set(realDomains(legend));
   if (!realDomains(card).every(d => allowed.has(d))) return false;
   const champion = championOf(legend);
-  if ((isChampion(card) || isSignature(card)) && !belongsTo(card, champion)) return false;
+  // Other champions' units are fine in the main deck (tournament decks play them); only signature cards
+  // must belong to this Legend's champion. The Chosen Champion is picked among this champion's units.
+  if (isSignature(card) && !belongsTo(card, champion)) return false;
   return true;
 }
 
@@ -239,7 +241,7 @@ export function learnScheme(ctx, legendKey, {style = 'auto'} = {}) {
   const champText = [...(ctx.byName.get(legendKey) || []), ...[...champions.keys()].flatMap(k => ctx.byName.get(k) || [])];
   const synergyWords = new Set();
   for (const card of champText) for (const k of keywordsOf(card)) synergyWords.add(k);
-  return {legendKey, legend, decks, events: new Set(decks.map(d => d.raw.event)).size, natural, style: target, weights: weights.map(w => w / total),
+  return {requestedStyle: style, legendKey, legend, decks, events: new Set(decks.map(d => d.raw.event)).size, natural, style: target, weights: weights.map(w => w / total),
     cards, side, champions, battlefields, runeShare, runeCards, template, synergyWords, champion: championOf(legend)};
 }
 const curveFor = avg => {
@@ -345,7 +347,7 @@ function assemble(ctx, scheme, cands, {mode, experimental, forced = new Map(), c
   };
   const champ = byKey.get(championKey);
   if (champ) add(champ, 'champion');
-  if (seedLines) for (const [key, n] of seedLines) {
+  if (seedLines) for (const [key, n] of seedLines) {  // pro list or consensus slots
     const cand = byKey.get(key);
     if (!cand) continue;
     while ((deck.get(key)?.count || 0) < n && size < LIMITS.main && allowed(cand, (deck.get(key)?.count || 0) + 1)) add(cand, 'pro');
@@ -388,6 +390,24 @@ function assemble(ctx, scheme, cands, {mode, experimental, forced = new Map(), c
 }
 
 // Lowest-value removable copy of a group (never the champion's own copy or forced cards).
+// The list the yardstick likes most: the most played copies of this Legend's tournament decks.
+// "best" and the budget's target start from it; the experimental slider keeps fewer of its slots.
+function consensusSeed(ctx, scheme, cands, experimental) {
+  if (!scheme.decks.length) return null;
+  const byKey = new Map(cands.map(c => [c.key, c]));
+  const slots = [];
+  for (const [key, e] of scheme.cards) {
+    if (!byKey.has(key)) continue;
+    const copies = Math.max(1, Math.round(e.avgCopies));
+    for (let k = 1; k <= LIMITS.copies; k++) slots.push({key, v: e.inc * (k <= copies ? 1 : 0.3)});
+  }
+  slots.sort((a, b) => b.v - a.v);
+  const keep = Math.round(LIMITS.main * (1 - Math.max(0, Math.min(1, experimental))));
+  const seed = new Map();
+  for (const sl of slots.slice(0, keep)) seed.set(sl.key, (seed.get(sl.key) || 0) + 1);
+  return seed;
+}
+
 function weakest(deck, group, experimental) {
   let worst = null;
   for (const entry of deck.values()) {
@@ -410,7 +430,7 @@ export function buildDeck(ctx, {legendKey, style = 'auto', mode = 'budget', budg
   if (ctx.isBanned(legendKey)) notes.push({kind: 'warn', code: 'legendBanned'});
   const cands = candidates(ctx, scheme, {experimental, exclude, seed});
   // Chosen champion: the pros' favourite; with "own" the owned one wins.
-  const champs = cands.filter(c => c.champion);
+  const champs = cands.filter(c => c.champion && belongsTo(c.card, scheme.champion));
   const champScore = c => (scheme.champions.get(c.key) || 0) * 2 + c.value + (c.owned ? (mode === 'own' ? 5 : 0.3) : 0);
   const championCand = champs.sort((a, b) => champScore(b) - champScore(a))[0];
   if (!championCand) notes.push({kind: 'warn', code: 'noChampion'});
@@ -424,7 +444,8 @@ export function buildDeck(ctx, {legendKey, style = 'auto', mode = 'budget', budg
     result = fromProDeck(ctx, scheme, cands, proDeck, experimental, championCand?.key);
   } else {
     const own = mode === 'own' || mode === 'budget';
-    result = assemble(ctx, scheme, cands, {mode: own ? 'own' : 'best', experimental, forced, championKey: championCand?.key});
+    result = assemble(ctx, scheme, cands, {mode: own ? 'own' : 'best', experimental, forced, championKey: championCand?.key,
+      seedLines: own ? null : consensusSeed(ctx, scheme, cands, experimental)});
     // Not enough legal owned cards: fill with the cheapest useful buys.
     if (result.size < LIMITS.main) {
       const fill = assemble(ctx, scheme, cands, {mode: 'best', experimental, forced, championKey: championCand?.key});
@@ -441,7 +462,8 @@ export function buildDeck(ctx, {legendKey, style = 'auto', mode = 'budget', budg
       if (added) notes.push({kind: 'warn', code: 'forcedBuys', vars: {count: added}});
     }
   }
-  const ideal = assemble(ctx, scheme, cands, {mode: 'best', experimental, forced, championKey: championCand?.key});
+  const ideal = assemble(ctx, scheme, cands, {mode: 'best', experimental, forced, championKey: championCand?.key,
+    seedLines: consensusSeed(ctx, scheme, cands, experimental)});
 
   // Budget: swap in the upgrades that bring the most value per euro until the budget runs out.
   const upgrades = [];
@@ -521,6 +543,7 @@ export function buildDeck(ctx, {legendKey, style = 'auto', mode = 'budget', budg
   notes.push(...deckNotes(ctx, scheme, lines, runes, mode, proDeck));
   if (mode === 'budget' && money > budget + 0.01) notes.push({kind: 'warn', code: 'overBudget', vars: {over: (money - budget).toFixed(2)}});
   const banned = bannedNotes(ctx, scheme, lines, battlefields, experimental);
+  // The yardstick ignores the chosen style, so the same deck always gets the same score.
   const compare = compareToPros(ctx, scheme, lines);
   return {compare, scheme, legend: legendLine, champion: championCand?.card || null, lines, runes, battlefields, sideboard: sideboardLines,
     notes, banned, upgrades: dedupeUpgrades(upgrades).slice(0, 8), cost: money, unpriced, need, have, proDeck: proDeck?.raw || null,
@@ -571,19 +594,25 @@ function lineOf(ctx, scheme, entry) {
 // Which real list to start from: legal ones first; then how typical it is for this Legend (meta score,
 // so a one-off list does not win on placement alone), placement, and how much of it the user owns.
 function pickProDeck(ctx, scheme) {
-  let best = null;
-  scheme.decks.forEach((deck, i) => {
+  const rows = scheme.decks.map((deck, i) => {
     const bannedCopies = deck.lines.filter(l => ctx.isBanned(l.key)).reduce((n, l) => n + l.count, 0);
     let need = 0, have = 0;
     for (const l of deck.lines) { need += l.count; have += Math.min(l.count, ctx.ownedCount(l.key)); }
-    const rank = Number(deck.raw.rank) || 16;
-    const typical = metaScore(ctx, mainCounts(deck.lines), incWithout(scheme, i)) / 100;
-    const score = (bannedCopies ? 0.25 / (1 + bannedCopies / 6) : 1)
-      * (0.45 * typical + 0.35 / (1 + 0.15 * (rank - 1)) + 0.2 * (have / (need || 1)));
-    if (!best || score > best.score) best = {deck, score};
+    return {deck, bannedCopies, rank: Number(deck.raw.rank) || 16, owned: have / (need || 1),
+      typical: metaScore(ctx, mainCounts(deck.lines), incWithout(scheme, i))};
   });
-  return best?.deck || null;
+  if (!rows.length) return null;
+  const legal = rows.filter(r => !r.bannedCopies);
+  let pool = legal.length ? legal : rows;
+  // Only lists at least as typical as the median one: a one-off list should not win on placement alone.
+  const sorted = pool.map(r => r.typical).sort((a, b) => a - b);
+  const median = sorted[Math.min(sorted.length - 1, Math.floor(0.5 * (sorted.length - 1) + 0.5))]; // same median as compareToPros
+  pool = pool.filter(r => r.typical >= median);
+  pool.sort((a, b) => (0.6 / (1 + 0.15 * (b.rank - 1)) + 0.4 * b.owned + b.typical / 1000)
+    - (0.6 / (1 + 0.15 * (a.rank - 1)) + 0.4 * a.owned + a.typical / 1000));
+  return pool[0].deck;
 }
+
 function fromProDeck(ctx, scheme, cands, deck, experimental, championKey) {
   // The list's own legal cards go in first; slots freed by banned cards are filled the normal way
   // (type split, curve and copy values of the scheme), not just with the highest values.
@@ -772,6 +801,7 @@ function metaScore(ctx, counts, incs) {
   return Math.round(Math.min(1, got / max) * 100);
 }
 export function compareToPros(ctx, scheme, lines) {
+  if (scheme.requestedStyle && scheme.requestedStyle !== 'auto') scheme = learnScheme(ctx, scheme.legendKey);
   if (!scheme.decks.length) return null;
   const mine = mainCounts(lines);
   const score = metaScore(ctx, mine, incWithout(scheme, null));
@@ -797,6 +827,7 @@ export function compareToPros(ctx, scheme, lines) {
   };
   const best = [...pool].sort((a, b) => b.score - a.score)[0];
   return {score, beaten, level, min: sorted[0], median: q(0.5), max: sorted[sorted.length - 1], count: pool.length, legalOnly: pool === legal,
+    proScores: pros.map(p => p.score), lowClose: q(0.1),
     best: {deck: best.deck, score: best.score},
     closest: {deck: closest.deck, score: closest.score, overlap: closest.overlap,
       onlyMine: diff(mine, closest.counts), onlyTheirs: diff(closest.counts, mine).filter(x => !ctx.isBanned(nameKey(x.card.name)))}};
@@ -809,8 +840,11 @@ export function suggestLegends(ctx, {style = 'auto', budget = 0, limit = 3} = {}
     if (legend.banned || legend.domains.length < 1) continue;
     const result = buildDeck(ctx, {legendKey: legend.key, style, mode: budget ? 'budget' : 'own', budget});
     if (result.error) continue;
-    const strength = result.lines.reduce((s, l) => s + l.value * l.count, 0) / LIMITS.main;
-    out.push({legend, result, strength, score: strength * (0.6 + result.percent / 250) * (legend.decks ? 1.1 : 0.85)});
+    // Legends without tournament decks cannot be measured: they rank below measured ones with the same score.
+    // Fewer tournament decks = less certain score: shrink it towards 0 (1 deck -> x0.33, 4 -> x0.67, 9 -> x0.82).
+    const n = result.compare ? result.compare.count : 0;
+    const measured = result.compare ? result.compare.score * n / (n + 2) : 0;
+    out.push({legend, result, score: measured + result.percent / 100 + (result.compare ? 1 : 0)});
   }
   return out.sort((a, b) => b.score - a.score).slice(0, limit);
 }

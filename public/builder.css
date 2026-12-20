@@ -130,3 +130,4 @@
 .sugg img { width: 40px; aspect-ratio: 744 / 1039; object-fit: cover; border-radius: 4px; }
 .sugg strong { display: block; font-size: 14.5px; } .sugg small { color: var(--muted); font-size: 12.5px; }
 .sugg .go { font-size: 22px; color: var(--cyan); }
+.warn-line { margin: 0; color: var(--warn); }
