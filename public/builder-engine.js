@@ -7,7 +7,8 @@ export const LIMITS = {main: 40, runes: 12, battlefields: 3, copies: 3, signatur
 export const MODES = ['own', 'budget', 'best', 'pro'];
 export const STYLES = ['auto', 'aggro', 'midrange', 'control'];
 
-export const nameKey = name => String(name || '').toLowerCase().replace(/\s+/g, ' ').trim();
+// Printings share one key: "Stellacorn Herder (Spiritforged Nexus Night Promo)" = "Stellacorn Herder".
+export const nameKey = name => String(name || '').replace(/\s*\([^)]*\)\s*$/, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const lower = card => `${card?.type || ''} ${card?.supertype || ''}`.toLowerCase();
 
 export function groupOf(card) {
@@ -81,7 +82,8 @@ export function prepare({catalog, prices = {}, decks = {decks: []}, owned = new 
   const ownedCodes = new Set();
   const printing = key => {
     const list = byName.get(key) || [];
-    return list.find(card => ownedCodes.has(card.code)) || list.find(card => !card.promo) || list[0];
+    return list.find(card => ownedCodes.has(card.code)) || list.find(card => !card.promo && !/\(/.test(card.name))
+      || list.find(card => !/\(/.test(card.name)) || list.find(card => !card.promo) || list[0];
   };
   const tournament = (decks.decks || []).map(deck => {
     const legend = byCode.get(String(deck.legend || '').toUpperCase());
@@ -715,7 +717,7 @@ function bannedNotes(ctx, scheme, lines, battlefields, experimental) {
       if (!realDomains(card).every(d => domains.has(d))) continue;
       if (own && !belongsTo(card, scheme.champion)) continue;
       if ((isChampion(card) || isSignature(card)) === false && !synergyOf(card, scheme).words.length && !(ctx.global.get(key)?.inc > 0)) continue;
-      pool = lines.filter(l => l.group === (group === 'other' ? 'gear' : group));
+      pool = lines.filter(l => l.group === (group === 'other' ? 'gear' : group) && !isChampion(l.card));
       const weakestValue = Math.min(...pool.map(l => l.value));
       if (!own && valueOf(ctx, scheme, card, {experimental}).value <= weakestValue) continue;
     }
