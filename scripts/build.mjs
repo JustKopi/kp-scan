@@ -273,6 +273,16 @@ await mkdir(OUT + '/data', {recursive: true});
 await writeFile(OUT + '/data/catalog.json', JSON.stringify(catalog));
 await writeFile(OUT + '/data/prices.json', JSON.stringify(prices));
 await writeFile(OUT + '/data/decks.json', JSON.stringify(decks));
+// Snapshot of today's catalogue and tournament decks on the "data" branch, so the deck generator's
+// ranking tests (tests/builder-ranking.mjs) can run on real data outside GitHub Pages.
+if (HISTORY_DIR) {
+  await mkdir(HISTORY_DIR + '/snapshot', {recursive: true});
+  const slim = {version: catalog.version, cards: catalog.cards.map(({code, name, type, supertype, domain, rarity, text, cmid, cost, might, power, tags, banned, promo, hasNormal, hasFoil}) =>
+    ({code, name, type, supertype, domain, rarity, text, cmid, cost, might, power, tags, banned, promo, hasNormal, hasFoil}))};
+  await writeFile(HISTORY_DIR + '/snapshot/catalog.json', JSON.stringify(slim));
+  await writeFile(HISTORY_DIR + '/snapshot/decks.json', JSON.stringify(decks));
+  await writeFile(HISTORY_DIR + '/snapshot/prices.json', JSON.stringify({exchangeRate: prices.exchangeRate, prices: prices.prices}));
+}
 const history = await buildHistory(catalog, prices).catch(error => { log('history failed:', error.message); return null; });
 if (history) {
   await mkdir(OUT + '/data/history', {recursive: true});
