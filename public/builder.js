@@ -75,7 +75,7 @@ const TEXT = {
     kpiOwned: 'lap megvan', kpiBuy: 'vásárlás', kpiAvg: 'átl. költség', againShort: 'Másik', saveShort: 'Mentés', copyShort: 'Lista',
     anTitle: '📥 Saját pakli elemzése', anIntro: 'Illeszd be egy pakli RiftAtlas-linkjét, kódját vagy szöveges listáját (pl. „3 Master Yi, Tempered”), és leírom, mi miért jó benne, mi hiányzik, és mivel lehetne még jobb.',
     anPlaceholder: 'RiftAtlas-link, pakli kód vagy lista soronként: 3 Master Yi, Tempered', anGo: 'Elemezd', anEmpty: 'Illessz be egy linket, kódot vagy listát.',
-    anBadCode: 'Ezt a pakli kódot nem tudtam beolvasni.', anNoLegend: 'Nem találtam legendet a pakliban, így nem tudom, melyik sémához mérjem.', anUnknown: 'Ezeket a sorokat nem ismertem fel: {list}',
+    anBadCode: 'Ezt a pakli kódot nem tudtam beolvasni.', anUnknownCommunity: 'Ezt a közösségi paklit nem ismerem (csak a legnépszerűbbeket töltöm le naponta). Nyisd meg a RiftAtlason, és másold ide a pakli kódját vagy a listáját.', anNoLegend: 'Nem találtam legendet a pakliban, így nem tudom, melyik sémához mérjem.', anUnknown: 'Ezeket a sorokat nem ismertem fel: {list}',
     anLabel: 'Beadott pakli', analyzed: 'Elemzett pakli',
     n_mainCount: 'A main deckben {n} lap van, a szabály szerint {need} kell (a championnel együtt).', n_tooMany: '{name}: {n} példány, legfeljebb 3 lehet.',
     n_bfCount: '{n} battlefield van benne, {need} kell.', n_runeCount: '{n} rúna van benne, {need} kell.', n_bannedIn: '{name} tiltott lap, versenyen így nem játszható.',
@@ -196,7 +196,7 @@ const TEXT = {
     kpiOwned: 'cards owned', kpiBuy: 'to buy', kpiAvg: 'avg cost', againShort: 'Another', saveShort: 'Save', copyShort: 'List',
     anTitle: '📥 Analyse your own deck', anIntro: 'Paste a RiftAtlas link, deck code or text list (e.g. "3 Master Yi, Tempered") and I explain why each card is good, what is missing and what would make it better.',
     anPlaceholder: 'RiftAtlas link, deck code or one card per line: 3 Master Yi, Tempered', anGo: 'Analyse', anEmpty: 'Paste a link, code or list.',
-    anBadCode: 'Could not read this deck code.', anNoLegend: 'No legend in the deck, so there is no scheme to measure it against.', anUnknown: 'Lines not recognised: {list}',
+    anBadCode: 'Could not read this deck code.', anUnknownCommunity: 'I do not know this community deck (only the most popular ones are downloaded daily). Open it on RiftAtlas and paste its deck code or list here.', anNoLegend: 'No legend in the deck, so there is no scheme to measure it against.', anUnknown: 'Lines not recognised: {list}',
     anLabel: 'Your deck', analyzed: 'Analysed deck',
     n_mainCount: 'The main deck has {n} cards; the rules need {need} (champion included).', n_tooMany: '{name}: {n} copies, at most 3 allowed.',
     n_bfCount: '{n} battlefields; {need} needed.', n_runeCount: '{n} runes; {need} needed.', n_bannedIn: '{name} is banned, so the deck is not tournament legal.',
@@ -716,6 +716,13 @@ function parseDeckText(source) {
   return {cards: [...cards], sideboard: [...side], champion: null, unknown};
 }
 function parseDeckSource(source) {
+  // RiftAtlas community link: these lists are in the daily community download.
+  const community = source.match(/decks\/community\/([\w-]+)/i);
+  if (community) {
+    const deck = (data.community?.decks || []).find(d => d.id === community[1]);
+    if (!deck) throw Object.assign(new Error('unknownCommunity'), {code: 'anUnknownCommunity'});
+    return {cards: deck.cards, sideboard: deck.sideboard || [], champion: deck.champion || null, unknown: []};
+  }
   const code = extractDeckCode(source);
   if (code) {
     const deck = decodeDeck(code);
@@ -735,7 +742,7 @@ async function analyze(source) {
   source = String(source || '').trim();
   if (!source) { error.textContent = t('anEmpty'); return; }
   let parsed;
-  try { parsed = parseDeckSource(source); } catch { error.textContent = t('anBadCode'); return; }
+  try { parsed = parseDeckSource(source); } catch (e) { error.textContent = t(e.code || 'anBadCode'); return; }
   const result = analyzeDeck(ctx, parsed);
   if (result.error) { error.textContent = t('anNoLegend') + (parsed.unknown.length ? ' ' + t('anUnknown', {list: parsed.unknown.slice(0, 5).join('; ')}) : ''); return; }
   if (parsed.unknown.length) result.notes.unshift({kind: 'warn', code: 'unknownLines', vars: {list: parsed.unknown.slice(0, 8).join('; ')}});
