@@ -34,6 +34,22 @@
   - **Vásárlás:** minden lap mellett egy 🛒 link (`buy.html?c=<kód>`) a lap legolcsóbb kiadásának Cardmarket-oldalára visz, a generátorban és a Deckek oldalon is.
   - A számítás a telefonon fut, a motor `public/builder-engine.js`. Teszt: `node tests/builder-engine.mjs` (szintetikus adat), oldalteszt: `tests/e2e-builder.mjs`.
 
+## Asztal (`play.html`)
+
+Kézi virtuális asztal 1v1 gyakorláshoz, a Deckek oldal „Asztal” füléről. **Nem tartatja be a szabályokat**: a lapokat a játékosok mozgatják, a program csak számol, naplóz és jelez.
+
+- **Pakli:** saját deck, versenydeck, vagy beillesztett RiftAtlas / Piltover Archive kód vagy lista. A Legendet, Championt, rúnákat és battlefieldeket a kártyatípusokból válogatja szét, és jelzi, ha a pakli nem 40 + 12 + 3, vagy tiltott lap van benne.
+- **Online szoba:** 5 betűs kód vagy link. A kapcsolatot a kopidev-web Supabase-projekt Realtime üzenetei adják (`public/play-net.js`), adatbázist nem használ. A játék a házigazda böngészőjében fut, és minden lépés után elküldi az állapotot. Újratöltés után a „Folytatás” gomb visszahozza.
+- **Egyedül:** két paklival, oldalváltással, opcionálisan mindkét kéz látszik.
+- **Előkészítés:** Duel (véletlen battlefield) vagy Match (választott), 4 lap, mulligan legfeljebb 2 lappal, a második játékos első körében 3 rúna.
+- **Kör:** „Kör kezdése” = Awaken + Channel + Draw, a Hold-ra jogosult battlefield gombja villog. „Kör vége” gyógyít és üríti a Rune Poolt.
+- **Fizetés-segéd:** kijátszáskor kiszámolja, melyik rúnát kell exhaustolni és melyiket recycle-ölni; ha nincs elég, megkérdezi, kijátszod-e mégis.
+- **Jelzések:** final point (7 pontnál Conquer → lap helyett pont csak, ha minden más battlefieldről pontoztál), 8 pontnál győzelem rögzítése, Showdown Focus és passzok, Might összeg battlefieldenként.
+- **Kényelem:** húzd-és-ejtsd, koppintásra menü, nagyítás (hosszú nyomás), sebzés/buff/Might/stun jelölők, Chain, Hidden helyek, pakli átnézése / felső lapok, Burn, Burn Out, kocka és pénz, chat és gyorsüzenetek, visszavonás (Ctrl+Z) és visszatekerés a napló bármely pontjára (utolsó 40 lépés), animációk és hangok, gyorsbillentyűk.
+- **Telefonon** saját elrendezés álló és fekvő helyzetre: a rúnák és a paklik kis gombok, koppintásra alulról nagy kártyakép és nagy gombok jönnek fel. Mozgatás: koppintás → „Mozgatás: koppints a célra”, vagy nyomd meg ~0,3 mp-ig a lapot és húzd (a sima húzás görget). Fekve a kéz és a gombok jobb oldalt vannak.
+- A rejtett lapok (kéz, pakli) a böngésző memóriájában ott vannak, csak a felület nem mutatja: barátok közti gyakorlásra készült.
+- Teszt: `node tests/play-engine.mjs`.
+
 ## Szkenner
 
 - **Egyesével (alapértelmezett):** tartsd a lapot a keretbe. Pittyen, és a lap már bent is van; alul 3 másodpercig egy kis kártya mutatja, mit vett fel („✕ Nem ez” / „Tovább”). Ugyanazt a lapot újra beolvassa, ha közben kivetted a keretből.
