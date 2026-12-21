@@ -13,7 +13,7 @@ const TEXT = {
     back: '← Gyűjtemény', tabEvents: 'Versenydeckek', tabMine: 'Saját deckek', tabBuilder: 'Generátor', searchDecks: 'Legenda, játékos vagy verseny…',
     sortClosest: 'Legközelebb hozzám', sortRecent: 'Legfrissebb verseny', sortCost: 'Legolcsóbb befejezni', onlyComplete: 'Csak ami teljesen összejön',
     newDeck: 'Új deck', deckName: 'Deck neve', createDeck: 'Deck létrehozása',
-    buyLabel: '{name} megvásárlása (Cardmarket)', cvText: 'A lap szövege', cvBuy: '🛒 Megveszem (Cardmarket)', factCost: '{n} energia', factMight: '{n} Might', factOwned: '{have}/{count} megvan', factPrice: 'darabja ≈ {price}',
+    buyLabel: '{name} megvásárlása (Cardmarket)', analyzeOpen: '🔍 Elemzés', cvText: 'A lap szövege', cvBuy: '🛒 Megveszem (Cardmarket)', factCost: '{n} energia', factMight: '{n} Might', factOwned: '{have}/{count} megvan', factPrice: 'darabja ≈ {price}',
     deckSource: 'Illeszd be a RiftAtlas deck linkjét vagy kódját, vagy egy listát (pl. „3 Blade Twirler”). Üresen hagyva üres decket kezdesz.',
     myEmpty: 'Még nincs saját decked. Hozz létre egyet, vagy egy versenydecknél nyomd meg a „Mentés” gombot.',
     addCard: 'Lap hozzáadása a deckhez', searchPlaceholder: 'Név vagy kód…',
@@ -31,7 +31,7 @@ const TEXT = {
     back: '← Collection', tabEvents: 'Tournament decks', tabMine: 'My decks', tabBuilder: 'Generator', searchDecks: 'Legend, player or event…',
     sortClosest: 'Closest to me', sortRecent: 'Most recent event', sortCost: 'Cheapest to finish', onlyComplete: 'Only decks I can build',
     newDeck: 'New deck', deckName: 'Deck name', createDeck: 'Create deck',
-    buyLabel: 'Buy {name} (Cardmarket)', cvText: 'Card text', cvBuy: '🛒 Buy it (Cardmarket)', factCost: '{n} energy', factMight: '{n} Might', factOwned: '{have}/{count} owned', factPrice: '≈ {price} each',
+    buyLabel: 'Buy {name} (Cardmarket)', analyzeOpen: '🔍 Analysis', cvText: 'Card text', cvBuy: '🛒 Buy it (Cardmarket)', factCost: '{n} energy', factMight: '{n} Might', factOwned: '{have}/{count} owned', factPrice: '≈ {price} each',
     deckSource: 'Paste a RiftAtlas deck link or code, or a list (e.g. "3 Blade Twirler"). Leave empty for a blank deck.',
     myEmpty: 'No decks yet. Create one, or press "Save" on a tournament deck.',
     addCard: 'Add a card to the deck', searchPlaceholder: 'Name or code…',
@@ -173,6 +173,7 @@ function deckHtml(deck, result, {kind, id}) {
     <div class="deck-actions">
       <button type="button" data-action="toggle">${esc(isOpen ? t('hide') : t('details'))}</button>
       ${deck.code ? `<a href="https://riftatlas.com/decks/view?code=${encodeURIComponent(deck.code)}" target="_blank" rel="noopener">${esc(t('openAtlas'))}</a>` : ''}
+      <a href="builder.html?${deck.code ? 'code=' + encodeURIComponent(deck.code) : 'cards=' + encodeURIComponent((deck.cards || []).map(([c, n]) => c + ':' + n).join(','))}">${esc(t('analyzeOpen'))}</a>
       ${kind === 'event' ? `<button type="button" data-action="save">${esc(t('save'))}</button>`
         : `<button type="button" data-action="add">${esc(t('addCardBtn'))}</button>
            <button type="button" data-action="copy">${esc(t('copyList'))}</button>

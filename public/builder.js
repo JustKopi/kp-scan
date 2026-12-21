@@ -2,7 +2,8 @@
 import * as store from './store.js';
 import {mountProfiles} from './profiles.js';
 import {mountNav} from './nav.js';
-import {prepare, buildDeck, suggestLegends, nameKey, MODES, rolesOf, keywordsOf, pairRule} from './builder-engine.js';
+import {prepare, buildDeck, analyzeDeck, suggestLegends, nameKey, MODES, rolesOf, keywordsOf, pairRule} from './builder-engine.js';
+import {decodeDeck, extractDeckCode} from './deckcode.js';
 import {openCard, cleanText} from './cardview.js';
 
 const $ = id => document.getElementById(id);
@@ -72,6 +73,18 @@ const TEXT = {
     onlyTheirs: 'Nekik van, neked nincs', onlyMine: 'Neked van, nekik nincs', noDiff: 'Nincs eltérés.', haveIt: 'megvan', openAtlas: 'Megnyitás a RiftAtlason ↗',
     bestPro: 'A legmagasabb pontszámú versenydeck: {label} ({score}/100).', rank: '{rank}. hely',
     kpiOwned: 'lap megvan', kpiBuy: 'vásárlás', kpiAvg: 'átl. költség', againShort: 'Másik', saveShort: 'Mentés', copyShort: 'Lista',
+    anTitle: '📥 Saját pakli elemzése', anIntro: 'Illeszd be egy pakli RiftAtlas-linkjét, kódját vagy szöveges listáját (pl. „3 Master Yi, Tempered”), és leírom, mi miért jó benne, mi hiányzik, és mivel lehetne még jobb.',
+    anPlaceholder: 'RiftAtlas-link, pakli kód vagy lista soronként: 3 Master Yi, Tempered', anGo: 'Elemezd', anEmpty: 'Illessz be egy linket, kódot vagy listát.',
+    anBadCode: 'Ezt a pakli kódot nem tudtam beolvasni.', anNoLegend: 'Nem találtam legendet a pakliban, így nem tudom, melyik sémához mérjem.', anUnknown: 'Ezeket a sorokat nem ismertem fel: {list}',
+    anLabel: 'Beadott pakli', analyzed: 'Elemzett pakli',
+    n_mainCount: 'A main deckben {n} lap van, a szabály szerint {need} kell (a championnel együtt).', n_tooMany: '{name}: {n} példány, legfeljebb 3 lehet.',
+    n_bfCount: '{n} battlefield van benne, {need} kell.', n_runeCount: '{n} rúna van benne, {need} kell.', n_bannedIn: '{name} tiltott lap, versenyen így nem játszható.',
+    n_illegalIn: '{name} nem illik ehhez a legendhez (domain vagy signature miatt), így a pakli nem szabályos.', n_tooManySignatures: '{n} signature lap van benne, legfeljebb 3 lehet.',
+    n_unknownLines: 'Ezeket a sorokat nem ismertem fel, kimaradtak: {list}',
+    r_bannedCard: '⚠ Tiltott lap', r_illegalCard: '⚠ Ehhez a legendhez nem szabályos', r_bfRare: 'Ritka választás ennél a legendnél',
+    r_runeVs: 'A lapok Power-igénye szerint {want} {domain} rúna az ideális', r_runeOff: 'Nem a legend domainje ({domain})',
+    missTitle: '🛒 Hiányzó lapok, csoportos vásárláshoz', missHint: 'Egymás alá, „darab név” formában. Bemásolhatod a Cardmarket Wants listájába („Add deck list”), a TCGplayer Mass Entry mezőjébe vagy a RiftAtlasba.',
+    missNone: 'Minden lap megvan hozzá. 🎉', missTotal: '{n} lap · kb. {cost}', copyMissing: '📋 Lista másolása', analyzeOpen: '🔍 Elemzés',
     tapHint: 'Koppints egy lapra: nagyban mutatja, és részletesen leírja, miért van a pakliban.', warnN: '{n} figyelmeztetés', ownCount: '{have}/{count} megvan',
     analysis: 'Elemzés: mi miért jó benne', an_plan: 'Játékterv', an_structure: 'Felépítés', an_packages: 'Összetartozó lapok', an_watch: 'Mire figyelj', an_cards: 'Laponként',
     plan_aggro: 'Gyors, támadó pakli. Az első körökben olcsó egységekkel épít nyomást, és mire az ellenfél stabilizálna, már pontokat szerzett. {early} lap kerül legfeljebb 2 energiába, az átlagos költség {avg}.',
@@ -181,6 +194,18 @@ const TEXT = {
     onlyTheirs: 'They have, you don\'t', onlyMine: 'You have, they don\'t', noDiff: 'No difference.', haveIt: 'owned', openAtlas: 'Open on RiftAtlas ↗',
     bestPro: 'Highest scoring tournament deck: {label} ({score}/100).', rank: '#{rank}',
     kpiOwned: 'cards owned', kpiBuy: 'to buy', kpiAvg: 'avg cost', againShort: 'Another', saveShort: 'Save', copyShort: 'List',
+    anTitle: '📥 Analyse your own deck', anIntro: 'Paste a RiftAtlas link, deck code or text list (e.g. "3 Master Yi, Tempered") and I explain why each card is good, what is missing and what would make it better.',
+    anPlaceholder: 'RiftAtlas link, deck code or one card per line: 3 Master Yi, Tempered', anGo: 'Analyse', anEmpty: 'Paste a link, code or list.',
+    anBadCode: 'Could not read this deck code.', anNoLegend: 'No legend in the deck, so there is no scheme to measure it against.', anUnknown: 'Lines not recognised: {list}',
+    anLabel: 'Your deck', analyzed: 'Analysed deck',
+    n_mainCount: 'The main deck has {n} cards; the rules need {need} (champion included).', n_tooMany: '{name}: {n} copies, at most 3 allowed.',
+    n_bfCount: '{n} battlefields; {need} needed.', n_runeCount: '{n} runes; {need} needed.', n_bannedIn: '{name} is banned, so the deck is not tournament legal.',
+    n_illegalIn: '{name} does not fit this legend (domain or signature), so the deck is not legal.', n_tooManySignatures: '{n} signature cards, at most 3 allowed.',
+    n_unknownLines: 'These lines were not recognised and were left out: {list}',
+    r_bannedCard: '⚠ Banned card', r_illegalCard: '⚠ Not legal with this legend', r_bfRare: 'Rare pick for this legend',
+    r_runeVs: 'By the cards\' Power needs, {want} {domain} runes would be ideal', r_runeOff: 'Not one of the legend\'s domains ({domain})',
+    missTitle: '🛒 Missing cards, for a group order', missHint: 'One per line as "count name". Paste it into a Cardmarket Wants list ("Add deck list"), TCGplayer Mass Entry or RiftAtlas.',
+    missNone: 'You own every card for it. 🎉', missTotal: '{n} cards · about {cost}', copyMissing: '📋 Copy list', analyzeOpen: '🔍 Analysis',
     tapHint: 'Tap a card to see it big, with a detailed explanation of why it is in the deck.', warnN: '{n} warnings', ownCount: '{have}/{count} owned',
     analysis: 'Analysis: why this deck works', an_plan: 'Game plan', an_structure: 'Structure', an_packages: 'Cards that go together', an_watch: 'Watch out for', an_cards: 'Card by card',
     plan_aggro: 'A fast, attacking deck. It builds pressure with cheap units in the first turns and scores before the opponent stabilises. {early} cards cost 2 or less; average cost {avg}.',
@@ -561,7 +586,7 @@ function renderResult(result, settingsUsed) {
     <div class="sum-card">
       <div class="deck-head">
         <img src="${esc(result.legend.card.image || '')}" alt="">
-        <span class="deck-title"><strong>${esc(result.legend.card.name)}</strong><small>${esc(result.champion?.name || '')} · ${esc(styleName(result.scheme.style))}</small></span>
+        <span class="deck-title"><strong>${esc(result.legend.card.name)}</strong><small>${result.analyzed ? esc(t('analyzed')) + ' · ' : ''}${esc(result.champion?.name || '')} · ${esc(styleName(result.scheme.style))}</small></span>
       </div>
       ${scoreHtml(result.compare)}
       <div class="kpis">
@@ -570,7 +595,7 @@ function renderResult(result, settingsUsed) {
         <div><b>${lang === 'hu' ? avg.replace('.', ',') : avg}</b><small>${esc(t('kpiAvg'))}</small></div>
       </div>
       <div class="sum-actions">
-        <button type="button" data-action="again">🎲 ${esc(t('againShort'))}</button>
+        ${result.analyzed ? '' : `<button type="button" data-action="again">🎲 ${esc(t('againShort'))}</button>`}
         <button type="button" data-action="save">💾 ${esc(t('saveShort'))}</button>
         <button type="button" data-action="copy">📋 ${esc(t('copyShort'))}</button>
       </div>
@@ -608,6 +633,7 @@ function renderResult(result, settingsUsed) {
     ${ideas.length ? `<details class="sec"><summary><span>${esc(t('ideas'))}</span><b>${ideas.length}</b></summary><ul class="upgrades">${ideas.map(u =>
       `<li class="cv-tap" ${viewAttr(u.card)}><img loading="lazy" src="${esc(u.card.image || '')}" alt=""><span><b>+${u.extra || 1}× ${esc(u.card.name)}</b></span><span class="cost">${money(u.price == null ? null : u.price * (u.extra || 1))}</span>${buyLink(u.card)}</li>`).join('')}</ul></details>` : ''}
     ${bannedHtml ? `<details class="sec"><summary><span>${esc(t('bannedTitle'))}</span><b>${result.banned.length}</b></summary><ul class="notes banned">${bannedHtml}</ul></details>` : ''}
+    ${missingHtml(result)}
   </article>`;
 }
 function renderSuggestions(list, s) {
@@ -629,6 +655,97 @@ function collapseForm(collapsed) {
   $('builder-form').classList.toggle('collapsed', collapsed);
 }
 $('form-summary').addEventListener('click', () => collapseForm(false));
+
+
+/* ---------- missing cards as one copyable list ---------- */
+// Official card names use a comma ("Master Yi, Tempered"); the catalogue writes " - ".
+const buyName = name => String(name || '').replace(/\s*\([^)]*\)\s*$/, '').replace(' - ', ', ');
+function missingLines(result) {
+  const all = [result.legend, ...result.lines, ...result.battlefields.map(b => b.line), ...result.runes.lines, ...(result.sideboard || [])];
+  const merged = new Map();
+  for (const l of all) {
+    const need = l.count - (l.have || 0);
+    if (need <= 0) continue;
+    const key = l.key || nameKey(l.card.name);
+    const prev = merged.get(key);
+    if (prev) { prev.n += need; continue; }
+    merged.set(key, {n: need, card: l.card, price: l.price});
+  }
+  // A card in main and sideboard counts once against the collection.
+  for (const [key, m] of merged) {
+    const total = all.filter(l => (l.key || nameKey(l.card.name)) === key).reduce((s, l) => s + l.count, 0);
+    m.n = Math.max(0, Math.min(m.n, total - ctx.ownedCount(key)));
+    if (!m.n) merged.delete(key);
+  }
+  return [...merged.values()];
+}
+function missingHtml(result) {
+  const list = missingLines(result);
+  if (!list.length) return `<details class="sec" open><summary><span>${esc(t('missTitle'))}</span><b>✓</b></summary><p>${esc(t('missNone'))}</p></details>`;
+  const text = list.map(m => `${m.n} ${buyName(m.card.name)}`).join('\n');
+  const cost = list.reduce((s, m) => s + (m.price ?? 0) * m.n, 0);
+  const count = list.reduce((s, m) => s + m.n, 0);
+  return `<details class="sec missing-list" open><summary><span>${esc(t('missTitle'))}</span><b>${count}</b></summary>
+    <p class="small">${esc(t('missHint'))}</p>
+    <textarea readonly rows="${Math.min(14, list.length + 1)}" id="missing-text" spellcheck="false">${esc(text)}</textarea>
+    <div class="miss-foot"><span>${esc(t('missTotal', {n: count, cost: money(cost)}))}</span><button type="button" data-action="copyMissing">${esc(t('copyMissing'))}</button></div>
+  </details>`;
+}
+
+/* ---------- analysing a deck the user brings ---------- */
+// Card names in text lists: "Poppy, Paragon", "Poppy - Paragon", "3x Name", "Name x3", codes like UNL-116.
+const looseKey = name => String(name || '').replace(/\s*\([^)]*\)\s*$/, '').toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+function parseDeckText(source) {
+  const byLoose = new Map();
+  for (const card of ctx.catalog.cards) { const k = looseKey(card.name); const prev = byLoose.get(k); if (!prev || (prev.promo && !card.promo)) byLoose.set(k, card); }
+  const cards = new Map(), side = new Map(), unknown = [];
+  let inSide = false;
+  for (const raw of source.split(/\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (/^side\s*board\s*:?$/i.test(line)) { inSide = true; continue; }
+    if (/^(main( deck)?|legend|champion|runes?|battlefields?|deck|units?|spells?|gear)\s*:?(\s*\d+\/?\d*)?$/i.test(line)) continue;
+    let count = 1, rest = line, m;
+    if ((m = line.match(/^(\d+)\s*x?\s+(.+)$/i))) { count = Number(m[1]); rest = m[2]; }
+    else if ((m = line.match(/^(.+?)\s+x?\s*(\d+)$/i))) { rest = m[1]; count = Number(m[2]); }
+    const card = ctx.byCode.get(rest.trim().toUpperCase()) || byLoose.get(looseKey(rest));
+    if (!card) { unknown.push(line); continue; }
+    const target = inSide ? side : cards;
+    target.set(card.code, (target.get(card.code) || 0) + count);
+  }
+  return {cards: [...cards], sideboard: [...side], champion: null, unknown};
+}
+function parseDeckSource(source) {
+  const code = extractDeckCode(source);
+  if (code) {
+    const deck = decodeDeck(code);
+    const conv = list => list.map(({code: c, count}) => [ctx.byCode.get(c.toUpperCase())?.code || c, count]);
+    return {cards: conv(deck.main), sideboard: conv(deck.sideboard || []), champion: deck.champion?.code || deck.champion || null, unknown: [], code};
+  }
+  if (/^\s*(\w+=\w+(:\d+)?,?)+\s*$/.test(source) || /^[A-Z]{2,4}-[\w]+:\d+(,[A-Z]{2,4}-[\w]+:\d+)*$/i.test(source.trim())) {
+    // "CODE:n,CODE:n" (links from the decks page for saved decks without a deck code)
+    return {cards: source.trim().split(',').map(x => x.split(':')).map(([c, n]) => [c, Number(n) || 1]), sideboard: [], champion: null, unknown: []};
+  }
+  return parseDeckText(source);
+}
+async function analyze(source) {
+  if (!ctx) return;
+  const error = $('analyze-error');
+  error.textContent = '';
+  source = String(source || '').trim();
+  if (!source) { error.textContent = t('anEmpty'); return; }
+  let parsed;
+  try { parsed = parseDeckSource(source); } catch { error.textContent = t('anBadCode'); return; }
+  const result = analyzeDeck(ctx, parsed);
+  if (result.error) { error.textContent = t('anNoLegend') + (parsed.unknown.length ? ' ' + t('anUnknown', {list: parsed.unknown.slice(0, 5).join('; ')}) : ''); return; }
+  if (parsed.unknown.length) result.notes.unshift({kind: 'warn', code: 'unknownLines', vars: {list: parsed.unknown.slice(0, 8).join('; ')}});
+  $('suggestions').hidden = true;
+  renderResult(result, {...settings(), legend: result.legend.key, analyze: true, style: 'auto'});
+  collapseForm(true);
+  $('analyze-box').open = false;
+  $('result').scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+$('analyze-form').addEventListener('submit', event => { event.preventDefault(); analyze($('analyze-source').value); });
 
 /* ---------- actions ---------- */
 async function generate({variant = false} = {}) {
@@ -676,6 +793,11 @@ document.addEventListener('click', async event => {
     store.saveDecks(decks);
     event.target.closest('[data-action]').textContent = t('saved');
   }
+  if (action === 'copyMissing') {
+    const text = $('missing-text')?.value || '';
+    try { await navigator.clipboard.writeText(text); event.target.closest('[data-action]').textContent = t('copied'); }
+    catch { $('missing-text').select(); }
+  }
   if (action === 'copy') {
     const side = result.sideboard.length ? '\n\nSideboard:\n' + result.sideboard.map(l => `${l.count} ${l.card.name}`).join('\n') : '';
     const text = all.map(l => `${l.count} ${l.card.name}`).join('\n') + side;
@@ -700,7 +822,8 @@ $('lang').onclick = () => {
 const profileUi = mountProfiles($('profile-button'), {onChange: async () => {
   profileUi.refresh();
   await rebuildContext();
-  if (last) generate();
+  if (last?.settingsUsed?.analyze) analyze($('analyze-source').value);
+  else if (last) generate();
 }});
 mountNav('decks');
 
@@ -717,6 +840,10 @@ async function boot() {
   const fetched = data.decks.fetchedAt ? new Date(data.decks.fetchedAt).toLocaleDateString(lang === 'hu' ? 'hu-HU' : 'en-GB') : '—';
   $('data-meta').textContent = t('dataMeta', {decks: ctx.tournament.length, events: ctx.events.size, cards: ctx.byName.size, date: fetched}) + (ctx.community.length ? t('dataMetaCommunity', {n: ctx.community.length}) : '')
     + (Object.keys(data.prices).length ? '' : ' · ⚠ ' + t('pricesMissing'));
+  // builder.html?code=<deck code> or ?cards=CODE:n,CODE:n (from the decks page) opens straight into the analysis.
+  const params = new URLSearchParams(location.search);
+  const incoming = params.get('code') || params.get('cards');
+  if (incoming) { $('analyze-source').value = incoming; $('analyze-box').open = true; analyze(incoming); }
 }
 boot();
 

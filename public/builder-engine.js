@@ -617,6 +617,113 @@ export function buildDeck(ctx, {legendKey, style = 'auto', mode = 'budget', budg
     notes, banned, partners, upgrades: dedupeUpgrades(upgrades).slice(0, 8), cost: money, unpriced, need, have, proDeck: proDeck?.raw || null,
     percent: need ? Math.floor(have / need * 100) : 0};
 }
+
+/* ---------- analysing a deck the user brings ---------- */
+// Explains a given list as it is (nothing swapped): why each card is there by the same yardsticks,
+// what breaks the rules, how it compares, and what the ideal list would add.
+// cards: [[code, count]] with legend, battlefields, runes and main deck; sideboard: [[code, count]].
+export function analyzeDeck(ctx, {cards = [], sideboard = [], champion = null, experimental = 0.2} = {}) {
+  const resolved = [];
+  for (const [code, count] of cards) {
+    const card = ctx.byCode.get(String(code).toUpperCase());
+    if (card) resolved.push({card, key: nameKey(card.name), count, group: groupOf(card)});
+  }
+  const legendLine = resolved.find(r => r.group === 'legend');
+  if (!legendLine) return {error: 'noLegend'};
+  const legendKey = legendLine.key;
+  const scheme = learnScheme(ctx, legendKey);
+  const legend = scheme.legend;
+  const notes = [];
+  if (ctx.isBanned(legendKey)) notes.push({kind: 'warn', code: 'legendBanned'});
+  const cands = candidates(ctx, scheme, {experimental});
+  const byKey = new Map(cands.map(c => [c.key, c]));
+  // Cards the candidate list leaves out (illegal, banned) still get explained.
+  const candFor = (key, card) => byKey.get(key) || {key, card, group: groupOf(card), value: 0, meta: 0,
+    pro: scheme.cards.get(key) || null, glob: ctx.global.get(key) || null, com: scheme.community?.cards.get(key) || null,
+    syn: synergyOf(card, scheme), roles: rolesOf(card), owned: ctx.ownedCount(key), price: ctx.cheapest(key)};
+  // Main deck as given (printings of one card merged).
+  const deck = new Map();
+  for (const r of resolved) {
+    if (!isMainGroup(r.group)) continue;
+    const entry = deck.get(r.key) || {cand: candFor(r.key, ctx.printing(r.key) || r.card), count: 0, reasons: new Set()};
+    entry.count += r.count;
+    deck.set(r.key, entry);
+  }
+  // Chosen champion: the deck code says it; a text list gets the first matching champion unit.
+  let champKey = champion ? nameKey(ctx.byCode.get(String(champion).toUpperCase())?.name || '') : null;
+  if (!champKey || !deck.has(champKey)) champKey = [...deck.keys()].find(k => isChampion(deck.get(k).cand.card) && belongsTo(deck.get(k).cand.card, scheme.champion)) || null;
+  if (champKey) deck.get(champKey).reasons.add('champion');
+  else notes.push({kind: 'warn', code: 'noChampion'});
+  // Rule checks.
+  const mainCount = [...deck.values()].reduce((n, e) => n + e.count, 0);
+  if (mainCount !== LIMITS.main) notes.push({kind: 'warn', code: 'mainCount', vars: {n: mainCount, need: LIMITS.main}});
+  for (const [key, e] of deck) {
+    const name = e.cand.card.name;
+    if (ctx.isBanned(key)) notes.push({kind: 'warn', code: 'bannedIn', vars: {name}});
+    else if (!legalFor(ctx, e.cand.card, legend)) notes.push({kind: 'warn', code: 'illegalIn', vars: {name}});
+    if (e.count > LIMITS.copies) notes.push({kind: 'warn', code: 'tooMany', vars: {name, n: e.count}});
+  }
+  const signatures = [...deck.values()].filter(e => isSignature(e.cand.card)).reduce((n, e) => n + e.count, 0);
+  if (signatures > LIMITS.signatures) notes.push({kind: 'warn', code: 'tooManySignatures', vars: {n: signatures}});
+  const deckKeys = new Set(deck.keys());
+  const lines = [...deck.values()].map(e => {
+    const line = lineOf(ctx, scheme, e, deckKeys);
+    if (ctx.isBanned(e.cand.key)) line.reasons.unshift({code: 'bannedCard'});
+    else if (!legalFor(ctx, e.cand.card, legend)) line.reasons.unshift({code: 'illegalCard'});
+    return line;
+  });
+  // Battlefields and runes as given, with the same kind of reasons the generator uses.
+  const battlefields = resolved.filter(r => r.group === 'battlefield').map(r => {
+    const pro = scheme.battlefields.get(r.key) || 0, glob = ctx.global.get(r.key)?.inc || 0, syn = synergyOf(r.card, scheme);
+    const reasons = [];
+    if (ctx.isBanned(r.key)) reasons.push({code: 'bannedCard'});
+    if (pro >= 0.1) reasons.push({code: 'bfPro', vars: {pct: Math.round(pro * 100), src: scheme.source}});
+    else if (glob >= 0.1) reasons.push({code: 'bfGlobal', vars: {pct: Math.round(glob * 100)}});
+    else reasons.push({code: 'bfRare'});
+    if (syn.words.length) reasons.push({code: 'synergy', vars: {words: syn.words.slice(0, 2).join(', ')}});
+    const owned = ctx.ownedCount(r.key) > 0;
+    return {key: r.key, card: r.card, pro, glob, syn, owned, line: {key: r.key, card: r.card, count: 1, group: 'battlefield', have: owned ? 1 : 0, price: ctx.cheapest(r.key), reasons}};
+  });
+  if (battlefields.length !== LIMITS.battlefields) notes.push({kind: 'warn', code: 'bfCount', vars: {n: battlefields.length, need: LIMITS.battlefields}});
+  const ideal = chooseRunes(ctx, scheme, lines, 'best');
+  const runeLines = resolved.filter(r => r.group === 'rune').map(r => {
+    const d = realDomains(r.card)[0];
+    const want = ideal.lines.find(l => realDomains(l.card)[0] === d)?.count;
+    return {key: r.key, card: r.card, count: r.count, group: 'rune', have: Math.min(r.count, ctx.ownedCount(r.key)), price: ctx.cheapest(r.key),
+      reasons: [want != null ? {code: 'runeVs', vars: {domain: d, want}} : {code: 'runeOff', vars: {domain: d}}]};
+  });
+  const runeTotal = runeLines.reduce((n, l) => n + l.count, 0);
+  if (runeTotal !== LIMITS.runes) notes.push({kind: 'warn', code: 'runeCount', vars: {n: runeTotal, need: LIMITS.runes}});
+  const runes = {...ideal, lines: runeLines};
+  const sideboardLines = sideboard.map(([code, count]) => {
+    const card = ctx.byCode.get(String(code).toUpperCase());
+    if (!card) return null;
+    const key = nameKey(card.name), share = scheme.side.get(key);
+    return {key, card, count, group: groupOf(card), have: Math.min(count, ctx.ownedCount(key)), price: ctx.cheapest(key),
+      reasons: share ? [{code: 'side', vars: {pct: Math.round(Math.min(1, share) * 100), src: scheme.source}}] : []};
+  }).filter(Boolean);
+  const partners = missingPartners(ctx, scheme, cands, deckKeys);
+  const legendOut = {key: legendKey, card: legend, count: 1, group: 'legend', have: Math.min(1, ctx.ownedCount(legendKey)), price: ctx.cheapest(legendKey), reasons: []};
+  const all = [legendOut, ...lines, ...runeLines, ...battlefields.map(b => b.line)];
+  const money = all.reduce((s, l) => s + Math.max(0, l.count - l.have) * (l.price ?? 0), 0);
+  const unpriced = all.filter(l => l.count > l.have && l.price == null).length;
+  const need = all.reduce((s, l) => s + l.count, 0), have = all.reduce((s, l) => s + Math.min(l.count, l.have), 0);
+  notes.push(...deckNotes(ctx, scheme, lines, runes, 'best', null));
+  // What the strongest list by the same scheme would add: "how it could be better".
+  const best = assemble(ctx, scheme, cands, {mode: 'best', experimental, championKey: champKey || undefined, seedLines: consensusSeed(ctx, scheme, cands, experimental)});
+  const upgrades = [];
+  for (const [key, e] of best.deck) {
+    const now = deck.get(key)?.count || 0;
+    if (e.count > now && e.cand.value > 0.3) upgrades.push({key, card: e.cand.card, price: e.cand.price, gain: e.cand.value, cand: e.cand, idea: true, extra: e.count - now});
+  }
+  upgrades.sort((a, b) => b.gain - a.gain);
+  const banned = bannedNotes(ctx, scheme, lines, battlefields, experimental);
+  const compare = compareToPros(ctx, scheme, lines);
+  return {analyzed: true, compare, scheme, legend: legendOut, champion: champKey ? deck.get(champKey).cand.card : null, lines, runes, battlefields,
+    sideboard: sideboardLines, notes, banned, partners, upgrades: upgrades.slice(0, 8), cost: money, unpriced, need, have, proDeck: null,
+    percent: need ? Math.floor(have / need * 100) : 0};
+}
+
 const runeEstimate = (ctx, scheme) => {
   let cost = 0;
   for (const d of realDomains(scheme.legend)) {

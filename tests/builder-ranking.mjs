@@ -4,7 +4,7 @@
 // Every test states what "a good ranking" means and fails loudly when it does not hold.
 import {readFileSync} from 'node:fs';
 import {existsSync} from 'node:fs';
-import {prepare, buildDeck, learnScheme, compareToPros, suggestLegends, nameKey, groupOf, championOf, LIMITS, MODES} from '../public/builder-engine.js';
+import {prepare, buildDeck, analyzeDeck, learnScheme, compareToPros, suggestLegends, nameKey, groupOf, championOf, LIMITS, MODES} from '../public/builder-engine.js';
 
 const SNAP = process.env.SNAP || '/tmp/kpdata/snapshot';
 const read = f => JSON.parse(readFileSync(`${SNAP}/${f}`, 'utf8'));
@@ -286,6 +286,21 @@ test('T17 "goes with" rules are true on the data they come from (confidence reco
     for (const p of r.partners) if (r.lines.some(o => o.key === nameKey(p.card.name)) || p.pct < 85 || ctx.isBanned(nameKey(p.card.name))) bad.push('partner ' + p.card.name);
   }
   return [!bad.length, bad.length ? bad.slice(0, 4).join('; ') : `${checked} rules checked`];
+});
+
+test('T18 analysing real tournament decks: no false rule warnings on legal lists, every card explained', () => {
+  const bad = [];
+  let checked = 0;
+  for (const d of decks.decks) {
+    const r = analyzeDeck(ctx, {cards: d.cards, sideboard: d.sideboard || [], champion: d.champion});
+    if (r.error) { bad.push(`${d.player}: ${r.error}`); continue; }
+    const banned = r.lines.some(l => ctx.isBanned(l.key)) || r.battlefields.some(b => ctx.isBanned(b.key)) || ctx.isBanned(r.legend.key);
+    const rule = r.notes.filter(n => ['mainCount', 'bfCount', 'runeCount', 'tooMany', 'illegalIn', 'tooManySignatures', 'noChampion'].includes(n.code));
+    checked++;
+    if (!banned && rule.length) bad.push(`${d.player} (${r.legend.card.name.split(' - ')[0]}): ${rule.map(n => n.code + JSON.stringify(n.vars || {})).join(', ')}`);
+    if (r.lines.some(l => !l.reasons.length)) bad.push(`${d.player}: card without a reason`);
+  }
+  return [!bad.length, bad.length ? `${bad.length} of ${checked}: ` + bad.slice(0, 4).join('; ') : `${checked} decks, no false warnings`];
 });
 
 console.log(results.join('\n'));

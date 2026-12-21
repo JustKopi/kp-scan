@@ -84,6 +84,16 @@
     </div>
   </form>
 
+  <details class="builder-form analyze-form" id="analyze-box">
+    <summary><span data-t="anTitle">📥 Saját pakli elemzése</span></summary>
+    <form id="analyze-form">
+      <p class="small" data-t="anIntro">Illeszd be egy pakli RiftAtlas-linkjét, kódját vagy szöveges listáját (pl. „3 Master Yi, Tempered”), és leírom, mi miért jó benne, mi hiányzik, és mivel lehetne még jobb.</p>
+      <textarea id="analyze-source" rows="4" data-tp="anPlaceholder" spellcheck="false" autocapitalize="off"></textarea>
+      <button type="submit" class="primary" data-t="anGo">Elemezd</button>
+      <p class="small warn-line" id="analyze-error"></p>
+    </form>
+  </details>
+
   <section id="suggestions" hidden></section>
   <section id="result" aria-live="polite"></section>
 </main>

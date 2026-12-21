@@ -173,3 +173,13 @@ html.cv-open { overflow: hidden; }
 .analysis .per-card li { list-style: none; margin-left: -18px; padding: 8px 10px; border-radius: 10px; background: #ffffff07; }
 .analysis .per-card li b { color: var(--cyan, #7fd3ff); }
 .analysis .phase { font-weight: 700; margin-top: 12px; }
+
+/* ---------- own deck analysis + missing list ---------- */
+.analyze-form { margin-top: 12px; }
+.analyze-form > summary { cursor: pointer; font-weight: 700; list-style: none; padding: 2px 0; }
+.analyze-form > summary::-webkit-details-marker { display: none; }
+.analyze-form textarea, .missing-list textarea { width: 100%; box-sizing: border-box; margin: 8px 0; padding: 10px 12px; border-radius: 12px; border: 1px solid #ffffff1f;
+  background: #070b22; color: inherit; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; resize: vertical; }
+.analyze-form .primary { width: 100%; }
+.missing-list .miss-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.missing-list .miss-foot button { padding: 9px 14px; border-radius: 10px; border: 0; background: linear-gradient(90deg, #5fd0f5, #a98bff); color: #0b1030; font-weight: 700; cursor: pointer; }
