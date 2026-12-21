@@ -115,14 +115,17 @@ async function readListing(browserPage, url, limit) {
   const read = () => browserPage.evaluate(() => [...document.querySelectorAll('article')].map(article => {
     const link = article.querySelector('a[href^="/decks/community/"]');
     if (!link) return null;
-    const text = article.textContent || '';
-    const num = re => Number((text.match(re)?.[1] || '0').replace(/,/g, ''));
+    // Each count is written out several times (visible, raw, screen-reader label); read the one leaf
+    // element that says exactly "1,234 clones", never the glued-together text.
+    const leaf = [...article.querySelectorAll('span, div, p')].find(el => !el.children.length && /^\s*[\d,]+\s+clones?\s*$/i.test(el.textContent || ''));
+    const labelled = article.querySelector('[aria-label$="clones" i], [title$="clones" i]');
+    const clonesText = leaf?.textContent || labelled?.getAttribute('aria-label') || labelled?.getAttribute('title') || '';
     const like = article.querySelector('button[aria-label*="Like" i], button[title*="Like" i]');
     const paragraphs = [...article.querySelectorAll('p')].map(p => p.textContent.trim());
     return {
       id: link.getAttribute('href').split('/').pop().split('#')[0],
       title: (article.querySelector('h3')?.textContent || '').trim(),
-      clones: num(/([\d,]+)\s*clones/i),
+      clones: Number((clonesText.match(/([\d,]+)/)?.[1] || '0').replace(/,/g, '')),
       likes: like ? Number((like.textContent.match(/\d[\d,]*/)?.[0] || '0').replace(/,/g, '')) : 0,
       dateText: paragraphs.find(p => /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d/.test(p)) || '',
     };

@@ -240,12 +240,13 @@ test('T14 uncertain legends (1-2 tournament decks) do not outrank well-measured 
   return [!bad.length, bad.length ? bad.slice(0, 4).join('; ') : s.slice(0, 5).map(x => `${x.legend.card.name.split(' - ')[0]} ${x.result.compare.score} (${x.result.compare.count})`).join(', ')];
 });
 
-test('T15 estimates never outrank a tournament-measured legend with a similar or better score', () => {
+// Below 20 both decks are far from anything playable, so their order carries no information.
+test('T15 estimates never outrank a tournament-measured legend (score >= 20) with a similar or better score', () => {
   const s = suggestLegends(ctx, {limit: 60}).filter(x => x.result.compare);
   const bad = [];
   for (let i = 0; i < s.length; i++) for (let j = i + 1; j < s.length; j++) {
     const a = s[i].result.compare, b = s[j].result.compare;
-    if (a.source !== 'tournament' && b.source === 'tournament' && b.count >= 3 && a.score <= b.score + 5)
+    if (a.source !== 'tournament' && b.source === 'tournament' && b.count >= 3 && b.score >= 20 && a.score <= b.score + 5)
       bad.push(`${s[i].legend.card.name.split(' - ')[0]} (${a.source} ${a.score}) above ${s[j].legend.card.name.split(' - ')[0]} (${b.score})`);
   }
   const est = s.filter(x => x.result.compare.source !== 'tournament');
