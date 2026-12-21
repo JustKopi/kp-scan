@@ -980,9 +980,9 @@ const mainCounts = lines => {
   for (const l of lines) if (isMainGroup(l.group)) m.set(l.key, (m.get(l.key) || 0) + l.count);
   return m;
 };
-function incWithout(scheme, deckIndex) {
+function incWithout(scheme, deckIndex, share = 1) {
   const out = new Map();
-  const w = deckIndex == null ? 0 : scheme.weights[deckIndex];
+  const w = deckIndex == null ? 0 : scheme.weights[deckIndex] * share;
   const own = deckIndex == null ? null : new Set(scheme.decks[deckIndex].lines.map(l => l.key));
   for (const [key, e] of scheme.cards) {
     const inc = w >= 1 ? 0 : (e.inc - (own?.has(key) ? w : 0)) / (1 - w);
@@ -1008,7 +1008,7 @@ export function compareToPros(ctx, scheme, lines) {
   if (scheme.requestedStyle && scheme.requestedStyle !== 'auto') scheme = learnScheme(ctx, scheme.legendKey);
   if (!scheme.decks.length) return null;
   const mine = mainCounts(lines);
-  const score = metaScore(ctx, mine, incWithout(scheme, null));
+  let score = metaScore(ctx, mine, incWithout(scheme, null));
   const pros = scheme.decks.map((deck, i) => {
     const counts = mainCounts(deck.lines);
     let same = 0, total = 0;
@@ -1016,6 +1016,15 @@ export function compareToPros(ctx, scheme, lines) {
     const banned = deck.lines.filter(l => ctx.isBanned(l.key)).reduce((n, l) => n + l.count, 0);
     return {deck: {...deck.raw, source: deck.source, legendName: deck.legend?.name}, score: metaScore(ctx, counts, incWithout(scheme, i)), overlap: Math.round(same / (total || LIMITS.main) * 100), banned, counts};
   });
+  // Every yardstick deck is measured without itself (leave-one-out). Your list is measured with its
+  // nearest yardstick deck down-weighted by how much of it your list copies (identical = left out,
+  // half the same = barely touched). So a copy of a tournament list gets exactly that list's score,
+  // no list is propped up by its own near-copy, and the score moves smoothly as cards change.
+  // With 4 or fewer decks one deck is too large a share of the yardstick to set aside.
+  if (pros.length >= 5) {
+    const nearest = pros.reduce((best, p, i) => (best < 0 || p.overlap > pros[best].overlap ? i : best), -1);
+    score = metaScore(ctx, mine, incWithout(scheme, nearest, (pros[nearest].overlap / 100) ** 4));
+  }
   const legal = pros.filter(p => !p.banned);
   const pool = legal.length >= 3 ? legal : pros;
   const sorted = pool.map(p => p.score).sort((a, b) => a - b);
