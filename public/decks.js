@@ -12,6 +12,7 @@ const TEXT = {
     back: '← Gyűjtemény', tabEvents: 'Versenydeckek', tabMine: 'Saját deckek', tabBuilder: 'Generátor', searchDecks: 'Legenda, játékos vagy verseny…',
     sortClosest: 'Legközelebb hozzám', sortRecent: 'Legfrissebb verseny', sortCost: 'Legolcsóbb befejezni', onlyComplete: 'Csak ami teljesen összejön',
     newDeck: 'Új deck', deckName: 'Deck neve', createDeck: 'Deck létrehozása',
+    buyLabel: '{name} megvásárlása (Cardmarket)',
     deckSource: 'Illeszd be a RiftAtlas deck linkjét vagy kódját, vagy egy listát (pl. „3 Blade Twirler”). Üresen hagyva üres decket kezdesz.',
     myEmpty: 'Még nincs saját decked. Hozz létre egyet, vagy egy versenydecknél nyomd meg a „Mentés” gombot.',
     addCard: 'Lap hozzáadása a deckhez', searchPlaceholder: 'Név vagy kód…',
@@ -29,6 +30,7 @@ const TEXT = {
     back: '← Collection', tabEvents: 'Tournament decks', tabMine: 'My decks', tabBuilder: 'Generator', searchDecks: 'Legend, player or event…',
     sortClosest: 'Closest to me', sortRecent: 'Most recent event', sortCost: 'Cheapest to finish', onlyComplete: 'Only decks I can build',
     newDeck: 'New deck', deckName: 'Deck name', createDeck: 'Create deck',
+    buyLabel: 'Buy {name} (Cardmarket)',
     deckSource: 'Paste a RiftAtlas deck link or code, or a list (e.g. "3 Blade Twirler"). Leave empty for a blank deck.',
     myEmpty: 'No decks yet. Create one, or press "Save" on a tournament deck.',
     addCard: 'Add a card to the deck', searchPlaceholder: 'Name or code…',
@@ -115,6 +117,7 @@ function deckCardsHtml(result, {editable = false} = {}) {
         <span class="have">${line.have}/${line.count}</span>
         ${editable ? `<span class="steps"><button type="button" data-step="-1" data-card="${esc(line.code)}" aria-label="−">−</button><button type="button" data-step="1" data-card="${esc(line.code)}" aria-label="+">+</button></span>`
           : `<span class="cost">${line.missing ? (line.price == null ? '—' : money(line.price * line.missing)) : ''}</span>`}
+        ${line.card?.code ? `<a class="buy-link" href="buy.html?c=${encodeURIComponent(line.card.code)}" target="_blank" rel="noopener" aria-label="${esc(t('buyLabel', {name: line.card.name}))}" title="${esc(t('buyLabel', {name: line.card.name}))}">🛒</a>` : ''}
       </div>`).join('')).join('');
 }
 

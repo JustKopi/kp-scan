@@ -62,7 +62,7 @@ const TEXT = {
     bannedOwn: 'Ennek a championnak a saját lapja, régen erősítette volna ezt a paklit', bannedFit: 'Illett volna ehhez a paklihoz',
     bannedPlayed: 'A legend tiltás előtti versenypaklijainak {pct}%-ában még benne volt',
     pricesMissing: 'Az árak most nem töltődtek be, ezért a költségek nem látszanak. Töltsd újra az oldalt.',
-    noCompare: 'Nincs mihez mérni', noCompareHint: 'Ehhez a legendhez nincs friss versenypakli, ezért a pakli erősségét nem tudom versenylistához mérni.',
+    noCompare: 'Nincs mihez mérni', noCompareHint: 'Ehhez a legendhez nincs friss versenypakli, elég népszerű közösségi pakli, és azonos domainű versenypakli sem, ezért a pakli erősségét nem tudom mihez mérni.',
     lvl_pro: 'Versenyszint', lvl_close: 'Közel a versenyszinthez', lvl_near: 'Játszható, de gyengébb', lvl_far: 'Messze a versenypakliktól',
     beaten: 'Jobb vagy ugyanolyan, mint a versenypaklik {pct}%-a ({n} pakliból)', beatenNone: 'Egyik versenypaklit sem éri el: a leggyengébb is {min} pontos ({n} pakliból)', proRange: 'Versenypaklik: {min}–{max}', proMedian: 'Középérték: {v}', yours: 'A tiéd',
     whatScore: 'Mit jelent ez a szám?', fewDecks: 'Csak {n} versenypakli van ehhez a legendhez, ezért a pontszám bizonytalan.',
@@ -75,6 +75,24 @@ const TEXT = {
     suggestLine2: 'Erősség {score} · {percent}% megvan · {cost}', editSettings: 'Beállítások', summaryAuto: 'ajánlás',
     s_aggro: 'aggro', s_midrange: 'midrange', s_control: 'control',
     deckName: '{legend} – generált ({style})',
+    communityN: '{n} közösségi pakli', dataMetaCommunity: ' · {n} népszerű közösségi pakli',
+    r_core_community: 'Alaplap: a népszerű közösségi paklik {pct}%-ában, átlag {copies} példány', r_flex_community: 'A közösségi paklik {pct}%-a játssza', r_tech_community: 'Ritkább a közösségi paklikban ({pct}%)',
+    r_core_domain: 'Az azonos domainű versenypaklik {pct}%-ában benne van', r_flex_domain: 'Az azonos domainű versenypaklik {pct}%-a játssza', r_tech_domain: 'Ritkább az azonos domainű versenypaklikban ({pct}%)',
+    r_pro_community: 'Benne volt az alapul vett közösségi listában',
+    r_community: 'A legnépszerűbb közösségi paklik {pct}%-ában is benne van ({n} pakli)',
+    r_pair: 'A {with} lapot játszó paklik {pct}%-ában ez is benne van ({n} pakli)',
+    n_sourceCommunity: 'Ehhez a legendhez nincs friss versenyeredmény, ezért a séma a RiftAtlas {decks} legnépszerűbb közösségi paklijából tanult (klónozások, kedvelések és frissesség szerint súlyozva). Ez gyengébb jel, mint a versenyeredmény.',
+    n_sourceDomain: 'Ehhez a legendhez nincs se versenypakli, se elég közösségi pakli, ezért a séma {decks} azonos domainű versenypakliból tanult. Ezek más legendekhez készültek, ezért a pakli csak becslés.',
+    n_communityBase: 'Alap: a(z) „{title}” közösségi lista ({clones} klónozás).',
+    est: 'Becslés', estCommunity: 'Versenyeredmény helyett a népszerű közösségi paklikhoz mérve.', estDomain: 'Versenyeredmény helyett az azonos domainű legendek versenypaklijaihoz mérve.',
+    beaten_community: 'Jobb vagy ugyanolyan, mint a népszerű közösségi paklik {pct}%-a ({n} pakliból)', beatenNone_community: 'Egyik népszerű közösségi paklit sem éri el ({n} pakliból)',
+    beaten_domain: 'Jobb vagy ugyanolyan, mint az azonos domainű versenypaklik {pct}%-a ({n} pakliból)', beatenNone_domain: 'Egyik azonos domainű versenypaklit sem éri el ({n} pakliból)',
+    proRange_community: 'Közösségi paklik: {min}–{max}', proRange_domain: 'Azonos domainű versenypaklik: {min}–{max}',
+    scoreExplain_community: 'Ugyanaz a mérce, mint a versenypakliknál, de itt a RiftAtlas legnépszerűbb közösségi paklijai adják az alapot (klónozás, kedvelés és frissesség szerint súlyozva). Azt méri, mennyire azt játssza a pakli, amit a közösség ezzel a legenddel. Ez nem versenyeredmény: a népszerű lista még nem biztosan erős.',
+    scoreExplain_domain: 'Ehhez a legendhez nincs saját adat, ezért azokhoz a versenypaklikhoz mérem, amelyek ugyanazt a két domaint használják, de másik legenddel. A legendek különbözőek, ezért ez csak durva becslés: azt mutatja, mennyire épít a pakli a két domain bevált lapjaira.',
+    cmpTitle_community: 'Legközelebbi közösségi pakli', cmpTitle_domain: 'Legközelebbi azonos domainű versenydeck', clones: '{n} klónozás', openDeck: 'Megnyitás ↗',
+    partnersTitle: 'Ami még összetartozik', partnersHint: 'Ezek a lapok kimaradtak, pedig a pakliban lévő egyik lap mellé szinte mindig beteszik őket:',
+    partnerLine: 'A {with} lapot játszó paklik {pct}%-a ezt is beteszi ({n} pakli)', buyLabel: '{name} megvásárlása (Cardmarket)',
   },
   en: {
     back: '← Decks', tabEvents: 'Tournament decks', tabMine: 'My decks', tabBuilder: 'Generator',
@@ -143,6 +161,24 @@ const TEXT = {
     suggestLine2: 'Strength {score} · {percent}% owned · {cost}', editSettings: 'Settings', summaryAuto: 'suggestion',
     s_aggro: 'aggro', s_midrange: 'midrange', s_control: 'control',
     deckName: '{legend} – generated ({style})',
+    communityN: '{n} community decks', dataMetaCommunity: ' · {n} popular community decks',
+    r_core_community: 'Core: in {pct}% of popular community decks, {copies} copies on average', r_flex_community: '{pct}% of community decks play it', r_tech_community: 'Less common in community decks ({pct}%)',
+    r_core_domain: 'In {pct}% of same-domain tournament decks', r_flex_domain: '{pct}% of same-domain tournament decks play it', r_tech_domain: 'Less common in same-domain tournament decks ({pct}%)',
+    r_pro_community: 'In the community list used as the base',
+    r_community: 'Also in {pct}% of the most popular community decks ({n} decks)',
+    r_pair: 'In {pct}% of decks that play {with} ({n} decks)',
+    n_sourceCommunity: 'No recent tournament results for this legend, so the scheme learned from the {decks} most popular RiftAtlas community decks (weighted by clones, likes and recency). That is a weaker signal than results.',
+    n_sourceDomain: 'No tournament decks and not enough community decks for this legend, so the scheme learned from {decks} tournament decks with the same domains. They were built for other legends, so this deck is an estimate.',
+    n_communityBase: 'Base: the community list "{title}" ({clones} clones).',
+    est: 'Estimate', estCommunity: 'Measured against popular community decks instead of tournament results.', estDomain: 'Measured against tournament decks of same-domain legends instead of results.',
+    beaten_community: 'As good as or better than {pct}% of popular community decks (out of {n})', beatenNone_community: 'Below every popular community deck (out of {n})',
+    beaten_domain: 'As good as or better than {pct}% of same-domain tournament decks (out of {n})', beatenNone_domain: 'Below every same-domain tournament deck (out of {n})',
+    proRange_community: 'Community decks: {min}–{max}', proRange_domain: 'Same-domain tournament decks: {min}–{max}',
+    scoreExplain_community: 'Same yardstick as with tournament decks, but based on the most popular RiftAtlas community decks (weighted by clones, likes and recency). It measures how much the deck plays what the community plays with this legend. Not a result: a popular list is not necessarily strong.',
+    scoreExplain_domain: 'No data for this legend, so it is measured against tournament decks that use the same two domains with another legend. Different legends, so this is only a rough estimate of how much the deck builds on the proven cards of those domains.',
+    cmpTitle_community: 'Closest community deck', cmpTitle_domain: 'Closest same-domain tournament deck', clones: '{n} clones', openDeck: 'Open ↗',
+    partnersTitle: 'Also goes together', partnersHint: 'These cards are missing although decks nearly always play them next to a card in this deck:',
+    partnerLine: '{pct}% of decks with {with} play this too ({n} decks)', buyLabel: 'Buy {name} (Cardmarket)',
   },
 };
 let lang = navigator.language?.toLowerCase().startsWith('hu') ? 'hu' : 'en';
@@ -155,6 +191,8 @@ const money = value => value == null ? '—' : currency() === 'HUF'
   ? new Intl.NumberFormat(lang === 'hu' ? 'hu-HU' : 'en-GB', {style: 'currency', currency: 'HUF', maximumFractionDigits: 0}).format(value * rate)
   : new Intl.NumberFormat(lang === 'hu' ? 'hu-HU' : 'en-GB', {style: 'currency', currency: 'EUR'}).format(value);
 const styleName = s => t('s_' + s);
+// 🛒 → buy.html redirects to the Cardmarket page of the cheapest printing.
+const buyLink = card => card?.code ? `<a class="buy-link" href="buy.html?c=${encodeURIComponent(card.code)}" target="_blank" rel="noopener" aria-label="${esc(t('buyLabel', {name: card.name}))}" title="${esc(t('buyLabel', {name: card.name}))}">🛒</a>` : '';
 
 /* ---------- data ---------- */
 async function loadOwned() {
@@ -172,13 +210,14 @@ async function loadData() {
     }
     return {prices: {}};
   };
-  const [catalog, prices, decks, banlist] = await Promise.all([
+  const [catalog, prices, decks, banlist, community] = await Promise.all([
     store.loadCatalog(), loadPrices(),
     getJSON(store.dataUrl('decks.json')).catch(() => ({decks: [], events: []})),
     getJSON(new URL('banlist.json', document.baseURI).href).catch(() => ({cards: []})),
+    getJSON(store.dataUrl('community.json')).catch(() => ({decks: []})),
   ]);
   rate = prices.exchangeRate?.huf || null;
-  return {catalog, prices: prices.prices || {}, decks, banlist: banlist.cards || []};
+  return {catalog, prices: prices.prices || {}, decks, community, banlist: banlist.cards || []};
 }
 async function rebuildContext() {
   ctx = prepare({...data, owned: await loadOwned()});
@@ -189,7 +228,7 @@ function fillLegends() {
   const select = $('legend');
   const current = select.value;
   const played = ctx.legends.filter(l => l.decks && !l.banned), rest = ctx.legends.filter(l => !l.decks && !l.banned);
-  const option = l => `<option value="${esc(l.key)}">${esc(l.card.name)}${l.decks ? ' · ' + esc(t('decksN', {n: l.decks})) : ''}</option>`;
+  const option = l => `<option value="${esc(l.key)}">${esc(l.card.name)}${l.decks ? ' · ' + esc(t('decksN', {n: l.decks})) : l.community ? ' · ' + esc(t('communityN', {n: l.community})) : ''}</option>`;
   select.innerHTML = `<option value="__suggest">${esc(t('suggest'))}</option>`
     + (played.length ? `<optgroup label="${esc(t('played'))}">${played.map(option).join('')}</optgroup>` : '')
     + (rest.length ? `<optgroup label="${esc(t('others'))}">${rest.map(option).join('')}</optgroup>` : '');
@@ -244,15 +283,19 @@ function restore() {
 }
 
 /* ---------- rendering ---------- */
-const reasonText = r => r.code === 'role' ? t('role_' + r.vars.role)
-  : t('r_' + r.code, lang === 'hu' && r.vars?.copies ? {...r.vars, copies: r.vars.copies.replace('.', ',')} : r.vars);
+const reasonText = r => {
+  if (r.code === 'role') return t('role_' + r.vars.role);
+  const vars = lang === 'hu' && r.vars?.copies ? {...r.vars, copies: r.vars.copies.replace('.', ',')} : r.vars;
+  const sourced = r.vars?.src && r.vars.src !== 'tournament' && TEXT[lang]['r_' + r.code + '_' + r.vars.src];
+  return t(sourced ? 'r_' + r.code + '_' + r.vars.src : 'r_' + r.code, vars);
+};
 function lineHtml(line, {showReasons = true} = {}) {
   const missing = line.count - line.have;
   const cost = line.card.cost != null && ['unit', 'spell', 'gear'].includes(line.group) ? `<span class="cost-pill">${line.card.cost}</span>` : '';
-  const why = showReasons && line.reasons?.length ? line.reasons.slice(0, 3).map(r => esc(reasonText(r))).join(' · ') : '';
+  const why = showReasons && line.reasons?.length ? line.reasons.slice(0, 4).map(r => esc(reasonText(r))).join(' · ') : '';
   const row = `<img loading="lazy" src="${esc(line.card.image || '')}" alt="">
     <span class="n">${cost}<b class="cnt">${line.count}×</b> ${esc(line.card.name)}</span>
-    <span class="have">${missing ? `<span class="buy">${money(line.price == null ? null : line.price * missing)}</span>` : '✓'}</span>`;
+    <span class="have">${missing ? `<span class="buy">${money(line.price == null ? null : line.price * missing)}</span>` : '✓'}</span>${buyLink(line.card)}`;
   return why ? `<details class="card-row${missing ? ' missing' : ''}"><summary>${row}</summary><p class="why">${why}${missing ? ` · ${esc(t('ownCount', {have: line.have, count: line.count}))}` : ''}</p></details>`
     : `<div class="card-row${missing ? ' missing' : ''}"><div class="row">${row}</div></div>`;
 }
@@ -274,7 +317,13 @@ function noteText(note) {
   if (vars.natural) vars.natural = styleName(vars.natural);
   return t('n_' + note.code, vars);
 }
-const deckLabel = deck => [deck.player, deck.rank ? t('rank', {rank: deck.rank}) : null, eventName(deck.event)].filter(Boolean).join(' · ');
+const deckLabel = deck => deck.source === 'community'
+  ? [deck.title, t('clones', {n: deck.clones || 0})].filter(Boolean).join(' · ')
+  : [deck.source === 'domain' && deck.legendName ? deck.legendName.split(' - ')[0] : null, deck.player, deck.rank ? t('rank', {rank: deck.rank}) : null, eventName(deck.event)].filter(Boolean).join(' · ');
+const deckLink = deck => deck.source === 'community' && deck.url ? {href: deck.url, text: t('openDeck')}
+  : deck.code ? {href: `https://riftatlas.com/decks/view?code=${encodeURIComponent(deck.code)}`, text: t('openAtlas')} : null;
+// Text key for the yardstick's source: tournament keys are plain, others get a suffix.
+const srcKey = (key, src) => src && src !== 'tournament' && TEXT[lang][key + '_' + src] ? key + '_' + src : key;
 const eventName = slug => data.decks.events?.find(e => e.slug === slug)?.name || slug || '';
 // The yardstick: score, where the tournament decks sit, the closest real list and the differences.
 function scoreHtml(c) {
@@ -283,27 +332,29 @@ function scoreHtml(c) {
   return `<div class="score-card ${c.level}">
     <div class="score-top">
       <div class="score-num"><b>${c.score}</b><small>/100</small></div>
-      <div class="score-text"><strong>${esc(t('lvl_' + c.level))}</strong><span>${esc(t(c.beaten ? 'beaten' : 'beatenNone', {pct: c.beaten, n: c.count, min: c.min}))}</span></div>
+      <div class="score-text"><strong>${esc(t('lvl_' + c.level))}${c.source !== 'tournament' ? ` <em class="est">${esc(t('est'))}</em>` : ''}</strong><span>${esc(t(srcKey(c.beaten ? 'beaten' : 'beatenNone', c.source), {pct: c.beaten, n: c.count, min: c.min}))}</span></div>
     </div>
     <div class="score-scale" aria-hidden="true">
       <span class="pro-range" style="left:${pos(c.min)}%;width:${pos(c.max) - pos(c.min)}%"></span>
       <span class="pro-median" style="left:${pos(c.median)}%"></span>
       <span class="me" style="left:${pos(c.score)}%"></span>
     </div>
-    <div class="score-legend"><span><i class="sw range"></i>${esc(t('proRange', {min: c.min, max: c.max}))}</span><span><i class="sw median"></i>${esc(t('proMedian', {v: c.median}))}</span><span><i class="sw me"></i>${esc(t('yours'))}</span></div>
-    ${c.count < 3 ? `<p class="small warn-line">⚠ ${esc(t('fewDecks', {n: c.count}))}</p>` : ''}
-    <details class="explain"><summary>${esc(t('whatScore'))}</summary><p>${esc(t('scoreExplain'))}</p></details>
+    ${c.source !== 'tournament' ? `<p class="small warn-line">ⓘ ${esc(t(c.source === 'community' ? 'estCommunity' : 'estDomain'))}</p>` : ''}
+    <div class="score-legend"><span><i class="sw range"></i>${esc(t(srcKey('proRange', c.source), {min: c.min, max: c.max}))}</span><span><i class="sw median"></i>${esc(t('proMedian', {v: c.median}))}</span><span><i class="sw me"></i>${esc(t('yours'))}</span></div>
+    ${c.count < 3 && c.source === 'tournament' ? `<p class="small warn-line">⚠ ${esc(t('fewDecks', {n: c.count}))}</p>` : ''}
+    <details class="explain"><summary>${esc(t('whatScore'))}</summary><p>${esc(t(srcKey('scoreExplain', c.source)))}</p></details>
   </div>`;
 }
 function diffList(list, cls) {
   if (!list.length) return `<p class="small">${esc(t('noDiff'))}</p>`;
   return `<ul class="diff ${cls}">${list.map(d => `<li><span>${d.count}× ${esc(d.card.name)}</span>${cls === 'theirs'
-    ? `<span class="${d.have >= d.count ? 'ok' : 'buy'}">${d.have >= d.count ? esc(t('haveIt')) : money(d.price == null ? null : d.price * Math.max(1, d.count - d.have))}</span>` : ''}</li>`).join('')}</ul>`;
+    ? `<span class="${d.have >= d.count ? 'ok' : 'buy'}">${d.have >= d.count ? esc(t('haveIt')) : money(d.price == null ? null : d.price * Math.max(1, d.count - d.have))}</span>${d.have >= d.count ? '' : buyLink(d.card)}` : ''}</li>`).join('')}</ul>`;
 }
 function compareHtml(c) {
   if (!c) return '';
   const cl = c.closest;
-  return `<details class="sec" open><summary><span>${esc(t('cmpTitle'))}</span><b>${cl.overlap}%</b></summary>
+  const link = deckLink(cl.deck);
+  return `<details class="sec" open><summary><span>${esc(t(srcKey('cmpTitle', c.source)))}</span><b>${cl.overlap}%</b></summary>
     <p class="cmp-deck"><strong>${esc(deckLabel(cl.deck))}</strong><br><span class="small">${esc(t('cmpScore', {score: cl.score}))}</span></p>
     <div class="overlap"><span style="width:${cl.overlap}%"></span></div>
     <p class="small">${esc(t('overlapText', {pct: cl.overlap}))}</p>
@@ -311,7 +362,7 @@ function compareHtml(c) {
       <div><h3>${esc(t('onlyTheirs'))} (${cl.onlyTheirs.reduce((s, d) => s + d.count, 0)})</h3>${diffList(cl.onlyTheirs, 'theirs')}</div>
       <div><h3>${esc(t('onlyMine'))} (${cl.onlyMine.reduce((s, d) => s + d.count, 0)})</h3>${diffList(cl.onlyMine, 'mine')}</div>
     </div>
-    ${cl.deck.code ? `<a class="ext" href="https://riftatlas.com/decks/view?code=${encodeURIComponent(cl.deck.code)}" target="_blank" rel="noopener">${esc(t('openAtlas'))}</a>` : ''}
+    ${link ? `<a class="ext" href="${esc(link.href)}" target="_blank" rel="noopener">${esc(link.text)}</a>` : ''}
     ${c.best.deck !== cl.deck ? `<p class="small">${esc(t('bestPro', {label: deckLabel(c.best.deck), score: c.best.score}))}</p>` : ''}
   </details>`;
 }
@@ -373,9 +424,12 @@ function renderResult(result, settingsUsed) {
 
     ${upgrades.length ? `<details class="sec"><summary><span>${esc(t('better'))}</span><b>${money(upgrades.reduce((s, u) => s + (u.price || 0) * u.count, 0))}</b></summary>
       <p class="small">${esc(t('betterHint'))}</p><ul class="upgrades">${upgrades.map(u =>
-      `<li><img loading="lazy" src="${esc(u.card.image || '')}" alt=""><span><b>${u.count}× ${esc(u.card.name)}</b>${u.replacesAll?.length ? `<small>${esc(t('replaces', {name: [...new Set(u.replacesAll.map(c => c.name))].join(', ')}))}</small>` : ''}</span><span class="cost">${money(u.price == null ? null : u.price * u.count)}</span></li>`).join('')}</ul></details>` : ''}
+      `<li><img loading="lazy" src="${esc(u.card.image || '')}" alt=""><span><b>${u.count}× ${esc(u.card.name)}</b>${u.replacesAll?.length ? `<small>${esc(t('replaces', {name: [...new Set(u.replacesAll.map(c => c.name))].join(', ')}))}</small>` : ''}</span><span class="cost">${money(u.price == null ? null : u.price * u.count)}</span>${buyLink(u.card)}</li>`).join('')}</ul></details>` : ''}
+    ${result.partners?.length ? `<details class="sec"><summary><span>${esc(t('partnersTitle'))}</span><b>${result.partners.length}</b></summary>
+      <p class="small">${esc(t('partnersHint'))}</p><ul class="upgrades">${result.partners.map(p =>
+      `<li><img loading="lazy" src="${esc(p.card.image || '')}" alt=""><span><b>${esc(p.card.name)}</b><small>${esc(t('partnerLine', {with: p.with, pct: p.pct, n: p.n}))}</small></span><span class="cost">${p.have ? esc(t('haveIt')) : money(p.price)}</span>${buyLink(p.card)}</li>`).join('')}</ul></details>` : ''}
     ${ideas.length ? `<details class="sec"><summary><span>${esc(t('ideas'))}</span><b>${ideas.length}</b></summary><ul class="upgrades">${ideas.map(u =>
-      `<li><img loading="lazy" src="${esc(u.card.image || '')}" alt=""><span><b>+${u.extra || 1}× ${esc(u.card.name)}</b></span><span class="cost">${money(u.price == null ? null : u.price * (u.extra || 1))}</span></li>`).join('')}</ul></details>` : ''}
+      `<li><img loading="lazy" src="${esc(u.card.image || '')}" alt=""><span><b>+${u.extra || 1}× ${esc(u.card.name)}</b></span><span class="cost">${money(u.price == null ? null : u.price * (u.extra || 1))}</span>${buyLink(u.card)}</li>`).join('')}</ul></details>` : ''}
     ${bannedHtml ? `<details class="sec"><summary><span>${esc(t('bannedTitle'))}</span><b>${result.banned.length}</b></summary><ul class="notes banned">${bannedHtml}</ul></details>` : ''}
   </article>`;
 }
@@ -482,7 +536,7 @@ async function boot() {
   }
   fillLegends(); updateForm();
   const fetched = data.decks.fetchedAt ? new Date(data.decks.fetchedAt).toLocaleDateString(lang === 'hu' ? 'hu-HU' : 'en-GB') : '—';
-  $('data-meta').textContent = t('dataMeta', {decks: ctx.tournament.length, events: ctx.events.size, cards: ctx.byName.size, date: fetched})
+  $('data-meta').textContent = t('dataMeta', {decks: ctx.tournament.length, events: ctx.events.size, cards: ctx.byName.size, date: fetched}) + (ctx.community.length ? t('dataMetaCommunity', {n: ctx.community.length}) : '')
     + (Object.keys(data.prices).length ? '' : ' · ⚠ ' + t('pricesMissing'));
 }
 boot();

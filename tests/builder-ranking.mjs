@@ -3,7 +3,8 @@
 //   SNAP=/tmp/kpdata/snapshot node tests/builder-ranking.mjs
 // Every test states what "a good ranking" means and fails loudly when it does not hold.
 import {readFileSync} from 'node:fs';
-import {prepare, buildDeck, learnScheme, compareToPros, suggestLegends, nameKey, groupOf, LIMITS, MODES} from '../public/builder-engine.js';
+import {existsSync} from 'node:fs';
+import {prepare, buildDeck, learnScheme, compareToPros, suggestLegends, nameKey, groupOf, championOf, LIMITS, MODES} from '../public/builder-engine.js';
 
 const SNAP = process.env.SNAP || '/tmp/kpdata/snapshot';
 const read = f => JSON.parse(readFileSync(`${SNAP}/${f}`, 'utf8'));
@@ -12,7 +13,9 @@ const banlist = JSON.parse(readFileSync(new URL('../public/banlist.json', import
 // The bundled collection (Minotauruszx profile) as "owned".
 const owned = new Map();
 for (const c of JSON.parse(readFileSync(new URL('../public/data.json', import.meta.url))).cards) owned.set(nameKey(c.name), (owned.get(nameKey(c.name)) || 0) + c.normal + c.foil);
-const ctx = prepare({catalog, prices, decks, owned, banlist});
+const community = existsSync(SNAP + '/community.json') ? JSON.parse(readFileSync(SNAP + '/community.json', 'utf8')) : {decks: []};
+console.log(`community decks: ${community.decks.length}`);
+const ctx = prepare({catalog, prices, decks, community, owned, banlist});
 
 let fails = 0;
 const results = [];
@@ -71,7 +74,7 @@ test('T3 the ranking generalises: a scheme learned on the OTHER events orders he
   // permutation test puts list-vs-placement agreement inside the noise band, so we test stability instead.
   const rho = [];
   for (const ev of ctx.events) {
-    const c2 = prepare({catalog, prices, decks: {...decks, decks: decks.decks.filter(d => d.event !== ev)}, owned, banlist});
+    const c2 = prepare({catalog, prices, decks: {...decks, decks: decks.decks.filter(d => d.event !== ev)}, community, owned, banlist});
     const held = ctx.tournament.filter(d => d.raw.event === ev && legalDeck(d));
     const by = new Map();
     for (const d of held) { if (!by.has(d.legendKey)) by.set(d.legendKey, []); by.get(d.legendKey).push(d); }
@@ -219,20 +222,69 @@ test('T12 legend suggestions are ordered and finish fast (< 4 s for all legends)
 test('T13 suggestions put the legend whose own-card deck measures best first', () => {
   const s = suggestLegends(ctx, {limit: 30});
   const measured = s.filter(x => x.result.compare);
-  const adj = x => x.result.compare.score * x.result.compare.count / (x.result.compare.count + 2);
+  // Same rule as suggestLegends: fewer decks = less certain; community / same-domain yardsticks are estimates.
+  const trust = c => c.source === 'tournament' ? 1 : c.source === 'community' ? 0.45 : 0.25;
+  const adj = x => x.result.compare.score * x.result.compare.count / (x.result.compare.count + 2) * trust(x.result.compare);
   const ok = measured.every((x, i) => !i || adj(x) <= adj(measured[i - 1]) + 1)
-    && s.findIndex(x => !x.result.compare) >= measured.length - 0;
+    && (s.findIndex(x => !x.result.compare) === -1 || s.findIndex(x => !x.result.compare) >= measured.length);
   return [ok, measured.slice(0, 5).map(x => `${x.legend.card.name.split(' - ')[0]} ${x.result.compare.score}`).join(', ')];
 });
 
 test('T14 uncertain legends (1-2 tournament decks) do not outrank well-measured ones with a similar raw score', () => {
-  const s = suggestLegends(ctx, {limit: 40}).filter(x => x.result.compare);
+  const s = suggestLegends(ctx, {limit: 40}).filter(x => x.result.compare && x.result.compare.source === 'tournament');
   const bad = [];
   for (let i = 0; i < s.length; i++) for (let j = i + 1; j < s.length; j++) {
     const a = s[i].result.compare, b = s[j].result.compare;
     if (a.count <= 2 && b.count >= 4 && a.score <= b.score + 5) bad.push(`${s[i].legend.card.name.split(' - ')[0]} (${a.score}, ${a.count} decks) above ${s[j].legend.card.name.split(' - ')[0]} (${b.score}, ${b.count} decks)`);
   }
   return [!bad.length, bad.length ? bad.slice(0, 4).join('; ') : s.slice(0, 5).map(x => `${x.legend.card.name.split(' - ')[0]} ${x.result.compare.score} (${x.result.compare.count})`).join(', ')];
+});
+
+test('T15 estimates never outrank a tournament-measured legend with a similar or better score', () => {
+  const s = suggestLegends(ctx, {limit: 60}).filter(x => x.result.compare);
+  const bad = [];
+  for (let i = 0; i < s.length; i++) for (let j = i + 1; j < s.length; j++) {
+    const a = s[i].result.compare, b = s[j].result.compare;
+    if (a.source !== 'tournament' && b.source === 'tournament' && b.count >= 3 && a.score <= b.score + 5)
+      bad.push(`${s[i].legend.card.name.split(' - ')[0]} (${a.source} ${a.score}) above ${s[j].legend.card.name.split(' - ')[0]} (${b.score})`);
+  }
+  const est = s.filter(x => x.result.compare.source !== 'tournament');
+  return [!bad.length, bad.length ? bad.slice(0, 4).join('; ') : `${est.length} estimated legends, e.g. ${est.slice(0, 3).map(x => `${x.legend.card.name.split(' - ')[0]} ${x.result.compare.score} (${x.result.compare.source}, ${x.result.compare.count})`).join(', ')}`];
+});
+
+test('T16 fallback yardsticks: legends without results get community or same-domain scores; every deck stays legal', () => {
+  const bad = [], seen = {community: 0, domain: 0, none: 0};
+  for (const l of ctx.legends.filter(l => !l.decks && !l.banned)) {
+    const r = buildDeck(ctx, {legendKey: l.key, mode: 'best'});
+    const src = r.compare?.source || 'none';
+    seen[src] = (seen[src] || 0) + 1;
+    if (r.compare && (r.compare.score < 0 || r.compare.score > 100)) bad.push(l.key + ' score out of range');
+    if (src === 'domain' && r.proDeck) bad.push(l.key + ' copies another legend\'s list');
+    const main = r.lines.reduce((n, x) => n + x.count, 0);
+    if (main !== 40 || r.lines.some(x => x.count > 3 || ctx.isBanned(x.key))) bad.push(l.key + ' illegal');
+    if (r.champion && championOf(r.champion) !== championOf(r.legend.card)) bad.push(l.key + ' wrong chosen champion ' + r.champion.name);
+  }
+  return [!bad.length, bad.length ? bad.slice(0, 4).join('; ') : JSON.stringify(seen)];
+});
+
+test('T17 "goes with" rules are true on the data they come from (confidence recomputed from the lists)', () => {
+  const bad = [];
+  let checked = 0;
+  for (const l of ctx.legends.filter(l => l.decks + l.community >= 8).slice(0, 12)) {
+    const r = buildDeck(ctx, {legendKey: l.key, mode: 'best'});
+    const lists = [...ctx.tournament, ...ctx.community].filter(d => d.legendKey === l.key)
+      .map(d => new Set(d.lines.filter(x => ['unit', 'spell', 'gear', 'other'].includes(x.group)).map(x => x.key)));
+    const keyOf = name => [...ctx.byName.keys()].find(k => ctx.printing(k)?.name === name);
+    for (const line of r.lines) for (const reason of line.reasons.filter(x => x.code === 'pair')) {
+      const x = keyOf(reason.vars.with);
+      const withX = lists.filter(s => s.has(x));
+      const pct = Math.round(withX.filter(s => s.has(line.key)).length / withX.length * 100);
+      checked++;
+      if (withX.length !== reason.vars.n || pct !== reason.vars.pct || pct < 85 || !r.lines.some(o => o.key === x)) bad.push(`${line.card.name} with ${reason.vars.with}: says ${reason.vars.pct}% of ${reason.vars.n}, is ${pct}% of ${withX.length}`);
+    }
+    for (const p of r.partners) if (r.lines.some(o => o.key === nameKey(p.card.name)) || p.pct < 85 || ctx.isBanned(nameKey(p.card.name))) bad.push('partner ' + p.card.name);
+  }
+  return [!bad.length, bad.length ? bad.slice(0, 4).join('; ') : `${checked} rules checked`];
 });
 
 console.log(results.join('\n'));

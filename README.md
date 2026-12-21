@@ -29,6 +29,9 @@
   - **Beállítások:** legend (vagy „Ajánlj nekem”, ami a gyűjteményhez legjobban illő legendeket keresi), stílus (aggro / midrange / control), meta-hű ↔ kísérletező csúszka, kötelező és kihagyandó lapok, sideboard.
   - **Indoklás:** minden lapnál ott van, miért került bele (alaplap a profik X%-ánál, szinergia, eltávolítás stb.), a pakli egészére pedig ellenőrzések: típusarány, görbe, legalább 9 db 2–4 költségű egység, legalább 6 interakció, rúnaelosztás. Alatta a „Még jobb lenne” lista árral, és hogy mi menne ki helyette.
   - **Tiltott lapok** soha nem kerülnek a paklikba. Ha egy tiltott lap illett volna ide, csak megjegyzésként szerepel, a tiltás dátumával (`public/banlist.json`) és azzal, hogy mi van a helyén.
+  - **Közösségi paklik:** a napi build a RiftAtlas legnépszerűbb („Trending”) közösségi paklijait is letölti legendenként (`scripts/community.mjs`, a listát a GitHub gépén lévő fej nélküli Chrome olvassa, a paklioldalakat sima HTTP; a már ismert paklikat a `data` ág előző napi mentéséből veszi). Ezek gyengébb jelként számítanak a versenyeredmények mellett (klónozás, kedvelés és frissesség szerint súlyozva), és ezekből jönnek a „X mellé a paklik 95%-a Y-t is tesz” összefüggések. Ilyen szabály csak akkor jelenik meg, ha legalább 5 pakli használja X-et, és Y X mellett jóval gyakoribb, mint általában.
+  - **Mérce versenyeredmény nélkül:** ha egy legendnek nincs versenypaklija, a pontszám a népszerű közösségi paklikhoz méri a paklit, ha pedig az sincs, az azonos két domaint használó legendek versenypaklijaihoz. Ilyenkor a pontszám mellett „Becslés” jelzés áll, és az ajánlóban kisebb súllyal számít.
+  - **Vásárlás:** minden lap mellett egy 🛒 link (`buy.html?c=<kód>`) a lap legolcsóbb kiadásának Cardmarket-oldalára visz, a generátorban és a Deckek oldalon is.
   - A számítás a telefonon fut, a motor `public/builder-engine.js`. Teszt: `node tests/builder-engine.mjs` (szintetikus adat), oldalteszt: `tests/e2e-builder.mjs`.
 
 ## Szkenner

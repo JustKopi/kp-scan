@@ -56,7 +56,7 @@ export function keywordsOf(card) {
 /* ---------- preparation: indexes over catalogue, prices, collection and tournament decks ---------- */
 // owned: Map(nameKey -> copies). banlist: [{name, type, date, format}] (dates for the notes; the
 // catalogue's own `banned` flag decides legality).
-export function prepare({catalog, prices = {}, decks = {decks: []}, owned = new Map(), banlist = []}) {
+export function prepare({catalog, prices = {}, decks = {decks: []}, community = {decks: []}, owned = new Map(), banlist = []}) {
   const byCode = new Map(), byName = new Map();
   for (const card of catalog.cards || []) {
     byCode.set(String(card.code).toUpperCase(), card);
@@ -85,7 +85,7 @@ export function prepare({catalog, prices = {}, decks = {decks: []}, owned = new 
     return list.find(card => ownedCodes.has(card.code)) || list.find(card => !card.promo && !/\(/.test(card.name))
       || list.find(card => !/\(/.test(card.name)) || list.find(card => !card.promo) || list[0];
   };
-  const tournament = (decks.decks || []).map(deck => {
+  const prepareDeck = source => deck => {
     const legend = byCode.get(String(deck.legend || '').toUpperCase());
     const lines = [];
     for (const [code, count] of deck.cards || []) {
@@ -94,8 +94,17 @@ export function prepare({catalog, prices = {}, decks = {decks: []}, owned = new 
     }
     const side = (deck.sideboard || []).map(([code, count]) => byCode.get(String(code).toUpperCase()) && {key: nameKey(byCode.get(String(code).toUpperCase()).name), count}).filter(Boolean);
     const champion = byCode.get(String(deck.champion || '').toUpperCase());
-    return {raw: deck, legend, legendKey: legend ? nameKey(legend.name) : null, lines, side, champion: champion ? nameKey(champion.name) : null};
-  }).filter(d => d.legend && d.lines.length);
+    return {raw: deck, source, legend, legendKey: legend ? nameKey(legend.name) : null, lines, side, champion: champion ? nameKey(champion.name) : null};
+  };
+  const tournament = (decks.decks || []).map(prepareDeck('tournament')).filter(d => d.legend && d.lines.length);
+  // Trending community lists (RiftAtlas): a weaker signal than results, used to fill gaps and to show
+  // which cards go together. Popularity = clones and likes, fading with age.
+  const now = Date.parse(community.fetchedAt || '') || Date.now();
+  const communityDecks = (community.decks || []).map(prepareDeck('community')).filter(d => d.legend && d.lines.length >= 20).map(d => {
+    const age = d.raw.date ? Math.max(0, (now - Date.parse(d.raw.date)) / 86400000) : 60;
+    d.popularity = (1 + Math.log10(1 + (d.raw.clones || 0) + 5 * (d.raw.likes || 0))) * Math.exp(-age / 150);
+    return d;
+  });
   const events = new Set(tournament.map(d => d.raw.event));
   const legends = [];
   const seenLegend = new Set();
@@ -105,10 +114,11 @@ export function prepare({catalog, prices = {}, decks = {decks: []}, owned = new 
     if (seenLegend.has(key)) continue;
     seenLegend.add(key);
     const decksFor = tournament.filter(d => d.legendKey === key).length;
-    legends.push({key, card: printing(key) || card, banned: isBanned(key), decks: decksFor, domains: realDomains(card)});
+    const communityFor = communityDecks.filter(d => d.legendKey === key).length;
+    legends.push({key, card: printing(key) || card, banned: isBanned(key), decks: decksFor, community: communityFor, domains: realDomains(card)});
   }
-  legends.sort((a, b) => b.decks - a.decks || a.card.name.localeCompare(b.card.name));
-  const ctx = {catalog, byCode, byName, owned, cheapest, printing, isBanned, banDates, tournament, events, legends,
+  legends.sort((a, b) => b.decks - a.decks || b.community - a.community || a.card.name.localeCompare(b.card.name));
+  const ctx = {catalog, byCode, byName, owned, cheapest, printing, isBanned, banDates, tournament, community: communityDecks, events, legends,
     ownedCount: key => owned.get(key) || 0};
   for (const [key, n] of owned) if (n > 0) for (const card of byName.get(key) || []) ownedCodes.add(card.code);
   ctx.ownedCodes = ownedCodes;
@@ -175,9 +185,44 @@ const deckShape = deck => {
 // Higher = more aggressive: cheaper curve and more units.
 const aggroIndex = shape => (3.1 - shape.avgCost) * 1.6 + (shape.unitShare - 0.58) * 4;
 
+// Where the yardstick comes from, best first: this Legend's tournament decks; else its trending community
+// decks (at least 3); else tournament decks of other Legends with the same two domains (at least 3).
+export const MIN_FALLBACK = 3;
+const sameDomains = (a, b) => { const x = realDomains(a).sort().join('|'); return x && x === realDomains(b).sort().join('|'); };
+export function basisFor(ctx, legendKey) {
+  const legend = ctx.printing(legendKey);
+  const tournament = ctx.tournament.filter(d => d.legendKey === legendKey);
+  if (tournament.length) return {source: 'tournament', decks: tournament};
+  const community = (ctx.community || []).filter(d => d.legendKey === legendKey);
+  if (community.length >= MIN_FALLBACK) return {source: 'community', decks: community};
+  const domain = legend ? ctx.tournament.filter(d => sameDomains(d.legend, legend)) : [];
+  if (domain.length >= MIN_FALLBACK) return {source: 'domain', decks: domain};
+  return {source: 'none', decks: []};
+}
+// Which cards go together: every list of this Legend we know (tournament and community), main deck only.
+function pairData(ctx, legendKey) {
+  const decks = [...ctx.tournament, ...(ctx.community || [])].filter(d => d.legendKey === legendKey);
+  const sets = decks.map(d => new Set(d.lines.filter(l => isMainGroup(l.group)).map(l => l.key)));
+  const count = new Map();
+  for (const set of sets) for (const k of set) count.set(k, (count.get(k) || 0) + 1);
+  return {sets, count, total: sets.length};
+}
+// "Lists with X also play Y in p% of cases" — only for X seen in 5+ lists, p >= 85% and Y clearly more
+// common next to X than in general (lift), so it says something beyond "everyone plays Y".
+export const PAIR = {minSupport: 5, minConf: 0.85, minLift: 1.15};
+export function pairRule(pairs, x, y) {
+  const nx = pairs.count.get(x) || 0, ny = pairs.count.get(y) || 0;
+  if (x === y || nx < PAIR.minSupport || !pairs.total) return null;
+  let both = 0;
+  for (const set of pairs.sets) if (set.has(x) && set.has(y)) both++;
+  const conf = both / nx, base = ny / pairs.total, lift = base ? conf / base : 0;
+  return conf >= PAIR.minConf && lift >= PAIR.minLift ? {x, y, conf, lift, support: nx, both} : null;
+}
+
 export function learnScheme(ctx, legendKey, {style = 'auto'} = {}) {
   const legend = ctx.printing(legendKey);
-  const decks = ctx.tournament.filter(d => d.legendKey === legendKey);
+  const basis = basisFor(ctx, legendKey);
+  const decks = basis.decks;
   const shapes = decks.map(deckShape);
   const indexes = shapes.map(aggroIndex);
   const natural = !decks.length ? 'midrange'
@@ -185,7 +230,7 @@ export function learnScheme(ctx, legendKey, {style = 'auto'} = {}) {
   const target = style === 'auto' ? natural : style;
   const weights = decks.map((deck, i) => {
     const rank = Number(deck.raw.rank) || 16;
-    let w = 1 / (1 + 0.12 * (rank - 1));
+    let w = deck.source === 'community' ? deck.popularity : 1 / (1 + 0.12 * (rank - 1));
     if (target === 'aggro') w *= 1 / (1 + Math.exp(-2.2 * indexes[i]));
     if (target === 'control') w *= 1 / (1 + Math.exp(2.2 * indexes[i]));
     if (target === 'midrange' && style !== 'auto') w *= Math.exp(-Math.abs(indexes[i]));
@@ -219,6 +264,22 @@ export function learnScheme(ctx, legendKey, {style = 'auto'} = {}) {
     if (deck.champion) champions.set(deck.champion, (champions.get(deck.champion) || 0) + w);
   });
   for (const entry of cards.values()) entry.avgCopies = entry.inc ? entry.copiesW / entry.inc : 0;
+  // This Legend's trending community lists as a second, weaker signal next to tournament results.
+  const communityDecks = basis.source === 'community' ? [] : (ctx.community || []).filter(d => d.legendKey === legendKey);
+  const communityCards = new Map();
+  const cTotal = communityDecks.reduce((s, d) => s + d.popularity, 0) || 1;
+  for (const deck of communityDecks) {
+    const w = deck.popularity / cTotal, seen = new Set();
+    for (const line of deck.lines) {
+      if (!isMainGroup(line.group)) continue;
+      const entry = communityCards.get(line.key) || {inc: 0, copiesW: 0};
+      if (!seen.has(line.key)) entry.inc += w;
+      seen.add(line.key);
+      entry.copiesW += w * line.count;
+      communityCards.set(line.key, entry);
+    }
+  }
+  for (const entry of communityCards.values()) entry.avgCopies = entry.inc ? entry.copiesW / entry.inc : 0;
   // Template: what the pros do, nudged towards the chosen style when it differs from the Legend's nature.
   const base = DEFAULT_TEMPLATES[target];
   let template;
@@ -241,8 +302,9 @@ export function learnScheme(ctx, legendKey, {style = 'auto'} = {}) {
   const champText = [...(ctx.byName.get(legendKey) || []), ...[...champions.keys()].flatMap(k => ctx.byName.get(k) || [])];
   const synergyWords = new Set();
   for (const card of champText) for (const k of keywordsOf(card)) synergyWords.add(k);
-  return {requestedStyle: style, legendKey, legend, decks, events: new Set(decks.map(d => d.raw.event)).size, natural, style: target, weights: weights.map(w => w / total),
-    cards, side, champions, battlefields, runeShare, runeCards, template, synergyWords, champion: championOf(legend)};
+  return {requestedStyle: style, legendKey, legend, decks, source: basis.source, events: new Set(decks.map(d => d.raw.event).filter(Boolean)).size, natural, style: target, weights: weights.map(w => w / total),
+    cards, side, champions, battlefields, runeShare, runeCards, template, synergyWords, champion: championOf(legend),
+    community: {cards: communityCards, count: communityDecks.length}, pairs: pairData(ctx, legendKey)};
 }
 const curveFor = avg => {
   // A rough bell around the average cost, 0..7 buckets, summing to 40.
@@ -286,13 +348,16 @@ export function valueOf(ctx, scheme, card, {experimental = 0.2} = {}) {
   const pro = scheme.cards.get(key);
   const glob = ctx.global.get(key);
   const deckCount = scheme.decks.length;
-  const legendWeight = deckCount ? Math.min(1, deckCount / 4) : 0;
+  const trust = scheme.source === 'tournament' ? 1 : scheme.source === 'community' ? 0.85 : 0.6;
+  const legendWeight = deckCount ? Math.min(1, deckCount / 4) * trust : 0;
   let meta = (pro?.inc || 0) * legendWeight + (glob?.inc || 0) * 0.35 * (1 - legendWeight * 0.6);
+  const com = scheme.community?.cards.get(key);
+  if (com) meta += com.inc * 0.25 * Math.min(1, scheme.community.count / 8) * (1 - legendWeight * 0.5);
   if (ctx.isBanned(key)) meta = Math.max(meta, 0.6);
   const syn = synergyOf(card, scheme);
   const h = heuristic(card, scheme);
   const e = Math.max(0, Math.min(1, experimental));
-  return {value: (1 - e * 0.65) * meta * 1.6 + (0.35 + e * 0.9) * (syn.score + h), meta, pro, glob, syn};
+  return {value: (1 - e * 0.65) * meta * 1.6 + (0.35 + e * 0.9) * (syn.score + h), meta, pro, glob, syn, com};
 }
 
 // One entry per card name the deck could use, with its value and the facts behind it.
@@ -305,10 +370,10 @@ export function candidates(ctx, scheme, {experimental = 0.2, exclude = new Set()
     const card = ctx.printing(key) || list[0];
     const group = groupOf(card);
     if (!isMainGroup(group) || exclude.has(key) || /token/.test(lower(card)) || !legalFor(ctx, card, legend)) continue;
-    let {value, meta, pro, glob, syn} = valueOf(ctx, scheme, card, {experimental});
+    let {value, meta, pro, glob, syn, com} = valueOf(ctx, scheme, card, {experimental});
     if (seed) value *= 1 + (rand() - 0.5) * (0.12 + e * 0.3);
     const avgCopies = pro?.avgCopies || glob?.avgCopies || 0;
-    out.push({key, card, group, value, meta, pro, glob, syn, roles: rolesOf(card), avgCopies,
+    out.push({key, card, group, value, meta, pro, glob, syn, com, roles: rolesOf(card), avgCopies,
       champion: isChampion(card), signature: isSignature(card), price: ctx.cheapest(key), owned: ctx.ownedCount(key)});
   }
   return out;
@@ -439,7 +504,8 @@ export function buildDeck(ctx, {legendKey, style = 'auto', mode = 'budget', budg
   let proDeck = null;
   let result;
   if (mode === 'pro') {
-    proDeck = pickProDeck(ctx, scheme);
+    // Lists of other Legends (domain yardstick) are no base for this Legend's list.
+    proDeck = scheme.source === 'domain' ? null : pickProDeck(ctx, scheme);
     if (!proDeck) return buildDeck(ctx, {legendKey, style, mode: 'best', budget, experimental, forced, exclude, sideboard, seed});
     result = fromProDeck(ctx, scheme, cands, proDeck, experimental, championCand?.key);
   } else {
@@ -530,7 +596,9 @@ export function buildDeck(ctx, {legendKey, style = 'auto', mode = 'budget', budg
     const out = pool.splice(i, 1)[0];
     u.replaces = out ? out.cand.card : null;
   }
-  const lines = [...result.deck.values()].map(e => lineOf(ctx, scheme, e));
+  const deckKeys = new Set(result.deck.keys());
+  const lines = [...result.deck.values()].map(e => lineOf(ctx, scheme, e, deckKeys));
+  const partners = missingPartners(ctx, scheme, cands, deckKeys);
   const runes = chooseRunes(ctx, scheme, lines, mode);
   const battlefields = chooseBattlefields(ctx, scheme, mode);
   const sideboardLines = sideboard ? chooseSideboard(ctx, scheme, cands, result.deck, mode) : [];
@@ -546,7 +614,7 @@ export function buildDeck(ctx, {legendKey, style = 'auto', mode = 'budget', budg
   // The yardstick ignores the chosen style, so the same deck always gets the same score.
   const compare = compareToPros(ctx, scheme, lines);
   return {compare, scheme, legend: legendLine, champion: championCand?.card || null, lines, runes, battlefields, sideboard: sideboardLines,
-    notes, banned, upgrades: dedupeUpgrades(upgrades).slice(0, 8), cost: money, unpriced, need, have, proDeck: proDeck?.raw || null,
+    notes, banned, partners, upgrades: dedupeUpgrades(upgrades).slice(0, 8), cost: money, unpriced, need, have, proDeck: proDeck?.raw || null,
     percent: need ? Math.floor(have / need * 100) : 0};
 }
 const runeEstimate = (ctx, scheme) => {
@@ -570,24 +638,51 @@ const dedupeUpgrades = list => {
   return [...seen.values()];
 };
 
-function lineOf(ctx, scheme, entry) {
+function lineOf(ctx, scheme, entry, deckKeys = null) {
   const {cand, count} = entry;
   const reasons = [];
+  const src = scheme.source;
   if (entry.reasons.has('champion')) reasons.push({code: 'champion'});
   if (entry.reasons.has('forced')) reasons.push({code: 'forced'});
   const pro = cand.pro, pct = pro ? Math.round(pro.inc * 100) : 0;
-  if (pro && pro.inc >= 0.7) reasons.push({code: 'core', vars: {pct, copies: pro.avgCopies.toFixed(1)}});
-  else if (pro && pro.inc >= 0.3) reasons.push({code: 'flex', vars: {pct}});
-  else if (pro && pro.inc > 0) reasons.push({code: 'tech', vars: {pct}});
+  if (pro && pro.inc >= 0.7) reasons.push({code: 'core', vars: {pct, copies: pro.avgCopies.toFixed(1), src}});
+  else if (pro && pro.inc >= 0.3) reasons.push({code: 'flex', vars: {pct, src}});
+  else if (pro && pro.inc > 0) reasons.push({code: 'tech', vars: {pct, src}});
   else if (cand.glob?.inc >= 0.15) reasons.push({code: 'global', vars: {pct: Math.round(cand.glob.inc * 100)}});
+  if (cand.com && cand.com.inc >= 0.3 && scheme.community.count >= MIN_FALLBACK)
+    reasons.push({code: 'community', vars: {pct: Math.round(cand.com.inc * 100), n: scheme.community.count}});
+  // The strongest "goes with" rule whose other card is in this deck too.
+  if (deckKeys) {
+    let best = null;
+    for (const x of deckKeys) {
+      const rule = pairRule(scheme.pairs, x, cand.key);
+      if (rule && (!best || rule.conf * Math.log(1 + rule.support) > best.conf * Math.log(1 + best.support))) best = rule;
+    }
+    if (best) reasons.push({code: 'pair', vars: {with: ctx.printing(best.x)?.name || best.x, pct: Math.round(best.conf * 100), n: best.support}});
+  }
   if (cand.syn.words.length) reasons.push({code: 'synergy', vars: {words: cand.syn.words.slice(0, 3).join(', ')}});
   for (const role of ['removal', 'draw', 'ramp', 'trick']) if (cand.roles.has(role)) { reasons.push({code: 'role', vars: {role}}); break; }
-  if (!pro && !cand.glob && !cand.syn.words.length) reasons.push({code: 'filler'});
+  if (!pro && !cand.glob && !cand.com && !cand.syn.words.length) reasons.push({code: 'filler'});
   if (entry.reasons.has('bought')) reasons.push({code: 'bought'});
   if (entry.reasons.has('fill')) reasons.push({code: 'fill'});
-  if (entry.reasons.has('pro') && reasons.length < 3) reasons.push({code: 'pro'});
+  if (entry.reasons.has('pro') && reasons.length < 3) reasons.push({code: 'pro', vars: {src}});
   return {key: cand.key, card: cand.card, count, group: cand.group === 'other' ? 'gear' : cand.group, have: Math.min(count, cand.owned),
     price: cand.price, value: cand.value, reasons};
+}
+// Cards the deck lacks although lists with one of its cards nearly always play them.
+function missingPartners(ctx, scheme, cands, deckKeys) {
+  const byKey = new Map(cands.map(c => [c.key, c]));
+  const out = new Map();
+  for (const x of deckKeys) for (const y of scheme.pairs.count.keys()) {
+    if (deckKeys.has(y) || !byKey.has(y) || ctx.isBanned(y)) continue;
+    const rule = pairRule(scheme.pairs, x, y);
+    if (!rule) continue;
+    const prev = out.get(y);
+    if (!prev || rule.conf * rule.support > prev.conf * prev.support) out.set(y, rule);
+  }
+  return [...out.values()].sort((a, b) => b.conf * b.support - a.conf * a.support).slice(0, 4).map(r => ({
+    card: byKey.get(r.y).card, with: ctx.printing(r.x)?.name || r.x, pct: Math.round(r.conf * 100), n: r.support,
+    price: byKey.get(r.y).price, have: byKey.get(r.y).owned}));
 }
 
 /* ---------- pro list mode ---------- */
@@ -618,7 +713,7 @@ function fromProDeck(ctx, scheme, cands, deck, experimental, championKey) {
   // (type split, curve and copy values of the scheme), not just with the highest values.
   const seedLines = new Map();
   for (const line of deck.lines) if (isMainGroup(line.group)) seedLines.set(line.key, (seedLines.get(line.key) || 0) + line.count);
-  const champion = deck.champion && cands.some(c => c.key === deck.champion) ? deck.champion : championKey;
+  const champion = deck.champion && cands.some(c => c.key === deck.champion && belongsTo(c.card, scheme.champion)) ? deck.champion : championKey;
   const result = assemble(ctx, scheme, cands, {mode: 'best', experimental, championKey: champion, seedLines});
   const replaced = [...seedLines.keys()].filter(key => ctx.isBanned(key));
   return {...result, replaced};
@@ -700,9 +795,11 @@ function chooseSideboard(ctx, scheme, cands, deck, mode) {
 function deckNotes(ctx, scheme, lines, runes, mode, proDeck) {
   const notes = [];
   const count = g => lines.filter(l => l.group === g).reduce((s, l) => s + l.count, 0);
-  if (scheme.decks.length) notes.push({kind: 'info', code: 'source', vars: {decks: scheme.decks.length, events: scheme.events, style: scheme.style, natural: scheme.natural}});
+  if (scheme.decks.length) notes.push({kind: 'info', code: scheme.source === 'tournament' ? 'source' : scheme.source === 'community' ? 'sourceCommunity' : 'sourceDomain',
+    vars: {decks: scheme.decks.length, events: scheme.events, style: scheme.style, natural: scheme.natural, community: scheme.community.count}});
   else notes.push({kind: 'warn', code: 'noData', vars: {style: scheme.style}});
-  if (proDeck) notes.push({kind: 'info', code: 'proBase', vars: {player: proDeck.raw.player || '?', rank: proDeck.raw.rank || '?', event: proDeck.raw.event,
+  if (proDeck) notes.push({kind: 'info', code: proDeck.source === 'community' ? 'communityBase' : 'proBase', vars: {player: proDeck.raw.player || '?', rank: proDeck.raw.rank || '?', event: proDeck.raw.event,
+    title: proDeck.raw.title || '', clones: proDeck.raw.clones || 0,
     banned: proDeck.lines.filter(l => ctx.isBanned(l.key)).reduce((n, l) => n + l.count, 0)}});
   const t = scheme.template;
   notes.push({kind: 'info', code: 'composition', vars: {unit: count('unit'), spell: count('spell'), gear: count('gear'),
@@ -810,7 +907,7 @@ export function compareToPros(ctx, scheme, lines) {
     let same = 0, total = 0;
     for (const [key, n] of counts) { total += n; same += Math.min(n, mine.get(key) || 0); }
     const banned = deck.lines.filter(l => ctx.isBanned(l.key)).reduce((n, l) => n + l.count, 0);
-    return {deck: deck.raw, score: metaScore(ctx, counts, incWithout(scheme, i)), overlap: Math.round(same / (total || LIMITS.main) * 100), banned, counts};
+    return {deck: {...deck.raw, source: deck.source, legendName: deck.legend?.name}, score: metaScore(ctx, counts, incWithout(scheme, i)), overlap: Math.round(same / (total || LIMITS.main) * 100), banned, counts};
   });
   const legal = pros.filter(p => !p.banned);
   const pool = legal.length >= 3 ? legal : pros;
@@ -826,7 +923,7 @@ export function compareToPros(ctx, scheme, lines) {
     return out.sort((a, b) => b.count - a.count || a.card.name.localeCompare(b.card.name));
   };
   const best = [...pool].sort((a, b) => b.score - a.score)[0];
-  return {score, beaten, level, min: sorted[0], median: q(0.5), max: sorted[sorted.length - 1], count: pool.length, legalOnly: pool === legal,
+  return {score, beaten, level, source: scheme.source, min: sorted[0], median: q(0.5), max: sorted[sorted.length - 1], count: pool.length, legalOnly: pool === legal,
     proScores: pros.map(p => p.score), lowClose: q(0.1),
     best: {deck: best.deck, score: best.score},
     closest: {deck: closest.deck, score: closest.score, overlap: closest.overlap,
@@ -842,9 +939,11 @@ export function suggestLegends(ctx, {style = 'auto', budget = 0, limit = 3} = {}
     if (result.error) continue;
     // Legends without tournament decks cannot be measured: they rank below measured ones with the same score.
     // Fewer tournament decks = less certain score: shrink it towards 0 (1 deck -> x0.33, 4 -> x0.67, 9 -> x0.82).
+    // Community or same-domain yardsticks are estimates: they count half / a third.
     const n = result.compare ? result.compare.count : 0;
-    const measured = result.compare ? result.compare.score * n / (n + 2) : 0;
-    out.push({legend, result, score: measured + result.percent / 100 + (result.compare ? 1 : 0)});
+    const trust = !result.compare ? 0 : result.compare.source === 'tournament' ? 1 : result.compare.source === 'community' ? 0.45 : 0.25;
+    const measured = result.compare ? result.compare.score * n / (n + 2) * trust : 0;
+    out.push({legend, result, score: measured + result.percent / 100 + trust});
   }
   return out.sort((a, b) => b.score - a.score).slice(0, limit);
 }
