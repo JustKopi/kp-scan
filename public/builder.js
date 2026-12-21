@@ -90,6 +90,7 @@ const TEXT = {
     proRange_community: 'Közösségi paklik: {min}–{max}', proRange_domain: 'Azonos domainű versenypaklik: {min}–{max}',
     scoreExplain_community: 'Ugyanaz a mérce, mint a versenypakliknál, de itt a RiftAtlas legnépszerűbb közösségi paklijai adják az alapot (klónozás, kedvelés és frissesség szerint súlyozva). Azt méri, mennyire azt játssza a pakli, amit a közösség ezzel a legenddel. Ez nem versenyeredmény: a népszerű lista még nem biztosan erős.',
     scoreExplain_domain: 'Ehhez a legendhez nincs saját adat, ezért azokhoz a versenypaklikhoz mérem, amelyek ugyanazt a két domaint használják, de másik legenddel. A legendek különbözőek, ezért ez csak durva becslés: azt mutatja, mennyire épít a pakli a két domain bevált lapjaira.',
+    bestPro_community: 'A legmagasabb pontszámú közösségi pakli: {label} ({score}/100).', bestPro_domain: 'A legmagasabb pontszámú azonos domainű versenydeck: {label} ({score}/100).',
     cmpTitle_community: 'Legközelebbi közösségi pakli', cmpTitle_domain: 'Legközelebbi azonos domainű versenydeck', clones: '{n} klónozás', openDeck: 'Megnyitás ↗',
     partnersTitle: 'Ami még összetartozik', partnersHint: 'Ezek a lapok kimaradtak, pedig a pakliban lévő egyik lap mellé szinte mindig beteszik őket:',
     partnerLine: 'A {with} lapot játszó paklik {pct}%-a ezt is beteszi ({n} pakli)', buyLabel: '{name} megvásárlása (Cardmarket)',
@@ -176,6 +177,7 @@ const TEXT = {
     proRange_community: 'Community decks: {min}–{max}', proRange_domain: 'Same-domain tournament decks: {min}–{max}',
     scoreExplain_community: 'Same yardstick as with tournament decks, but based on the most popular RiftAtlas community decks (weighted by clones, likes and recency). It measures how much the deck plays what the community plays with this legend. Not a result: a popular list is not necessarily strong.',
     scoreExplain_domain: 'No data for this legend, so it is measured against tournament decks that use the same two domains with another legend. Different legends, so this is only a rough estimate of how much the deck builds on the proven cards of those domains.',
+    bestPro_community: 'Highest-scoring community deck: {label} ({score}/100).', bestPro_domain: 'Highest-scoring same-domain tournament deck: {label} ({score}/100).',
     cmpTitle_community: 'Closest community deck', cmpTitle_domain: 'Closest same-domain tournament deck', clones: '{n} clones', openDeck: 'Open ↗',
     partnersTitle: 'Also goes together', partnersHint: 'These cards are missing although decks nearly always play them next to a card in this deck:',
     partnerLine: '{pct}% of decks with {with} play this too ({n} decks)', buyLabel: 'Buy {name} (Cardmarket)',
@@ -363,7 +365,7 @@ function compareHtml(c) {
       <div><h3>${esc(t('onlyMine'))} (${cl.onlyMine.reduce((s, d) => s + d.count, 0)})</h3>${diffList(cl.onlyMine, 'mine')}</div>
     </div>
     ${link ? `<a class="ext" href="${esc(link.href)}" target="_blank" rel="noopener">${esc(link.text)}</a>` : ''}
-    ${c.best.deck !== cl.deck ? `<p class="small">${esc(t('bestPro', {label: deckLabel(c.best.deck), score: c.best.score}))}</p>` : ''}
+    ${c.best.deck !== cl.deck ? `<p class="small">${esc(t(srcKey('bestPro', c.source), {label: deckLabel(c.best.deck), score: c.best.score}))}</p>` : ''}
   </details>`;
 }
 function renderResult(result, settingsUsed) {
