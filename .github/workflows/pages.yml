@@ -53,6 +53,9 @@ jobs:
           git add -A
           git -c user.name="kp-scan bot" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Price snapshot $(date -u +%F)" || exit 0
           git push -q origin HEAD:refs/heads/data
+      - name: Deck generator ranking tests on today's tournament and community decks
+        run: SNAP=.history/snapshot node tests/builder-ranking.mjs
+        continue-on-error: true
       - name: Recognition self-test on the real card images
         run: node scripts/selftest.mjs
         continue-on-error: true
