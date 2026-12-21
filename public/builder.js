@@ -2,7 +2,8 @@
 import * as store from './store.js';
 import {mountProfiles} from './profiles.js';
 import {mountNav} from './nav.js';
-import {prepare, buildDeck, suggestLegends, nameKey, MODES} from './builder-engine.js';
+import {prepare, buildDeck, suggestLegends, nameKey, MODES, rolesOf, keywordsOf, pairRule} from './builder-engine.js';
+import {openCard} from './cardview.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -71,7 +72,28 @@ const TEXT = {
     onlyTheirs: 'Nekik van, neked nincs', onlyMine: 'Neked van, nekik nincs', noDiff: 'Nincs eltérés.', haveIt: 'megvan', openAtlas: 'Megnyitás a RiftAtlason ↗',
     bestPro: 'A legmagasabb pontszámú versenydeck: {label} ({score}/100).', rank: '{rank}. hely',
     kpiOwned: 'lap megvan', kpiBuy: 'vásárlás', kpiAvg: 'átl. költség', againShort: 'Másik', saveShort: 'Mentés', copyShort: 'Lista',
-    tapHint: 'Koppints egy lapra, és megmutatja, miért került bele.', warnN: '{n} figyelmeztetés', ownCount: '{have}/{count} megvan',
+    tapHint: 'Koppints egy lapra: nagyban mutatja, és részletesen leírja, miért van a pakliban.', warnN: '{n} figyelmeztetés', ownCount: '{have}/{count} megvan',
+    analysis: 'Elemzés: mi miért jó benne', an_plan: 'Játékterv', an_structure: 'Felépítés', an_packages: 'Összetartozó lapok', an_watch: 'Mire figyelj', an_cards: 'Laponként',
+    plan_aggro: 'Gyors, támadó pakli. Az első körökben olcsó egységekkel épít nyomást, és mire az ellenfél stabilizálna, már pontokat szerzett. {early} lap kerül legfeljebb 2 energiába, az átlagos költség {avg}.',
+    plan_midrange: 'Középtempójú pakli. A 2–4 energiás egységekkel átveszi a táblát, eltávolítással tartja kordában az ellenfelet, a késői körökben pedig nagyobb fenyegetésekkel zárja le a játékot. Az átlagos költség {avg}.',
+    plan_control: 'Kontroll pakli. Sok eltávolítással és laphúzással túléli az ellenfél korai rohamát, és a késői körökben erősebb lapokkal nyer. Az átlagos költség {avg}.',
+    plan_legend: 'A legend ({legend}) képessége: „{text}”',
+    plan_champion: 'A kiválasztott champion, {name}, a Champion zónából indul, így minden játékban elérhető, nem kell rá húzni.',
+    plan_synergy: 'A pakli a legend és a champion kulcsszavaira épít: {list}.', plan_synergyItem: '{word} ({n} lap)',
+    plan_early: 'Korai játék: {names}.', plan_finishers: 'Késői fenyegetések, ezekkel zár: {names}.',
+    plan_removal: 'Eltávolítás és harci trükkök ({n} lap): {names}.', plan_noRemoval: 'Kevés benne az eltávolítás, ezért a nagy ellenséges egységek gondot okozhatnak.',
+    plan_draw: 'Laphúzás, értékszerzés: {names}.',
+    phases: 'Korai (0–2 energia): {early} lap · Középjáték (3–4): {mid} lap · Késői (5+): {late} lap.',
+    bfLine: 'Battlefieldek: {list}.',
+    pkg: '{a} + {b}: a(z) {a} lapot játszó paklik {pct}%-ában {b} is benne van ({n} pakli).',
+    noPackages: 'Ehhez a legendhez még kevés pakli van ahhoz, hogy biztos lap-párokat lehessen mondani.',
+    noWatch: 'A szabályok alapján nincs komoly gyengesége.',
+    ph_champion: 'Champion', ph_early: 'Korai játék (0–2 energia)', ph_mid: 'Középjáték (3–4 energia)', ph_late: 'Késői játék (5+ energia)', ph_bf: 'Battlefieldek', ph_rune: 'Rúnák', ph_side: 'Sideboard',
+    cv_why: 'Miért van benne', cv_links: 'Kapcsolatok ebben a pakliban', cv_role: 'Szerepe a pakliban', cv_text: 'A lap szövege', cv_buy: '🛒 Megveszem (Cardmarket)',
+    link_in: 'A(z) {x} lapot játszó paklik {pct}%-ában ez is benne van ({n} pakli).', link_out: 'Ahol ez a lap benne van, a paklik {pct}%-a {y} lapot is betesz ({n} pakli).',
+    role_early: 'Korai lap: az első körökben lerakható, segít felvenni a tempót.', role_mid: 'Középjátékos lap: a 3–4. körtől viszi a játékot.', role_late: 'Késői lap: erre építi a pakli a játék végét.',
+    role_kw: 'Kulcsszavai, amikre a pakli épít: {list}.', role_copies: '{count} példány van belőle a pakliban.',
+    fact_cost: '{n} energia', fact_might: '{n} Might', fact_owned: '{have}/{count} megvan', fact_price: 'darabja ≈ {price}',
     suggestLine2: 'Erősség {score} · {percent}% megvan · {cost}', editSettings: 'Beállítások', summaryAuto: 'ajánlás',
     s_aggro: 'aggro', s_midrange: 'midrange', s_control: 'control',
     deckName: '{legend} – generált ({style})',
@@ -158,7 +180,28 @@ const TEXT = {
     onlyTheirs: 'They have, you don\'t', onlyMine: 'You have, they don\'t', noDiff: 'No difference.', haveIt: 'owned', openAtlas: 'Open on RiftAtlas ↗',
     bestPro: 'Highest scoring tournament deck: {label} ({score}/100).', rank: '#{rank}',
     kpiOwned: 'cards owned', kpiBuy: 'to buy', kpiAvg: 'avg cost', againShort: 'Another', saveShort: 'Save', copyShort: 'List',
-    tapHint: 'Tap a card to see why it is in the deck.', warnN: '{n} warnings', ownCount: '{have}/{count} owned',
+    tapHint: 'Tap a card to see it big, with a detailed explanation of why it is in the deck.', warnN: '{n} warnings', ownCount: '{have}/{count} owned',
+    analysis: 'Analysis: why this deck works', an_plan: 'Game plan', an_structure: 'Structure', an_packages: 'Cards that go together', an_watch: 'Watch out for', an_cards: 'Card by card',
+    plan_aggro: 'A fast, attacking deck. It builds pressure with cheap units in the first turns and scores before the opponent stabilises. {early} cards cost 2 or less; average cost {avg}.',
+    plan_midrange: 'A midrange deck. Its 2–4 cost units take the board, removal keeps the opponent in check, and bigger threats close the game late. Average cost {avg}.',
+    plan_control: 'A control deck. Lots of removal and card draw survive the early rush, and stronger cards win late. Average cost {avg}.',
+    plan_legend: 'The legend ({legend}): "{text}"',
+    plan_champion: 'The chosen champion, {name}, starts in the Champion zone, so it is available every game without drawing it.',
+    plan_synergy: 'The deck builds on the legend and champion keywords: {list}.', plan_synergyItem: '{word} ({n} cards)',
+    plan_early: 'Early game: {names}.', plan_finishers: 'Late threats that close the game: {names}.',
+    plan_removal: 'Removal and combat tricks ({n} cards): {names}.', plan_noRemoval: 'Little removal, so big enemy units can be a problem.',
+    plan_draw: 'Card draw and value: {names}.',
+    phases: 'Early (0–2 energy): {early} cards · Mid (3–4): {mid} cards · Late (5+): {late} cards.',
+    bfLine: 'Battlefields: {list}.',
+    pkg: '{a} + {b}: {pct}% of decks with {a} also play {b} ({n} decks).',
+    noPackages: 'Not enough decks for this legend yet to name reliable card pairs.',
+    noWatch: 'No serious weakness by the rules.',
+    ph_champion: 'Champion', ph_early: 'Early game (0–2 energy)', ph_mid: 'Mid game (3–4 energy)', ph_late: 'Late game (5+ energy)', ph_bf: 'Battlefields', ph_rune: 'Runes', ph_side: 'Sideboard',
+    cv_why: 'Why it is in the deck', cv_links: 'Links in this deck', cv_role: 'Its role', cv_text: 'Card text', cv_buy: '🛒 Buy it (Cardmarket)',
+    link_in: '{pct}% of decks with {x} also play this ({n} decks).', link_out: 'Where this card is played, {pct}% of decks also play {y} ({n} decks).',
+    role_early: 'Early card: playable in the first turns to take the tempo.', role_mid: 'Mid-game card: carries the game from turn 3–4.', role_late: 'Late card: the deck builds its end game on it.',
+    role_kw: 'Keywords the deck builds on: {list}.', role_copies: '{count} copies in the deck.',
+    fact_cost: '{n} energy', fact_might: '{n} Might', fact_owned: '{have}/{count} owned', fact_price: '≈ {price} each',
     suggestLine2: 'Strength {score} · {percent}% owned · {cost}', editSettings: 'Settings', summaryAuto: 'suggestion',
     s_aggro: 'aggro', s_midrange: 'midrange', s_control: 'control',
     deckName: '{legend} – generated ({style})',
@@ -291,15 +334,17 @@ const reasonText = r => {
   const sourced = r.vars?.src && r.vars.src !== 'tournament' && TEXT[lang]['r_' + r.code + '_' + r.vars.src];
   return t(sourced ? 'r_' + r.code + '_' + r.vars.src : 'r_' + r.code, vars);
 };
+// Every tappable card on the page: index -> {card, line?}. Rebuilt on each render.
+let views = [];
+const viewAttr = (card, line = null) => { views.push({card, line}); return `data-cv="${views.length - 1}" role="button" tabindex="0"`; };
 function lineHtml(line, {showReasons = true} = {}) {
   const missing = line.count - line.have;
   const cost = line.card.cost != null && ['unit', 'spell', 'gear'].includes(line.group) ? `<span class="cost-pill">${line.card.cost}</span>` : '';
-  const why = showReasons && line.reasons?.length ? line.reasons.slice(0, 4).map(r => esc(reasonText(r))).join(' · ') : '';
+  const why = showReasons && line.reasons?.length ? line.reasons.slice(0, 2).map(r => esc(reasonText(r))).join(' · ') : '';
   const row = `<img loading="lazy" src="${esc(line.card.image || '')}" alt="">
     <span class="n">${cost}<b class="cnt">${line.count}×</b> ${esc(line.card.name)}</span>
     <span class="have">${missing ? `<span class="buy">${money(line.price == null ? null : line.price * missing)}</span>` : '✓'}</span>${buyLink(line.card)}`;
-  return why ? `<details class="card-row${missing ? ' missing' : ''}"><summary>${row}</summary><p class="why">${why}${missing ? ` · ${esc(t('ownCount', {have: line.have, count: line.count}))}` : ''}</p></details>`
-    : `<div class="card-row${missing ? ' missing' : ''}"><div class="row">${row}</div></div>`;
+  return `<div class="card-row cv-tap${missing ? ' missing' : ''}" ${viewAttr(line.card, line)}><div class="row">${row}</div>${why ? `<p class="why">${why}</p>` : ''}</div>`;
 }
 function curveHtml(lines) {
   const curve = new Array(8).fill(0);
@@ -349,7 +394,7 @@ function scoreHtml(c) {
 }
 function diffList(list, cls) {
   if (!list.length) return `<p class="small">${esc(t('noDiff'))}</p>`;
-  return `<ul class="diff ${cls}">${list.map(d => `<li><span>${d.count}× ${esc(d.card.name)}</span>${cls === 'theirs'
+  return `<ul class="diff ${cls}">${list.map(d => `<li class="cv-tap" ${viewAttr(d.card)}><span>${d.count}× ${esc(d.card.name)}</span>${cls === 'theirs'
     ? `<span class="${d.have >= d.count ? 'ok' : 'buy'}">${d.have >= d.count ? esc(t('haveIt')) : money(d.price == null ? null : d.price * Math.max(1, d.count - d.have))}</span>${d.have >= d.count ? '' : buyLink(d.card)}` : ''}</li>`).join('')}</ul>`;
 }
 function compareHtml(c) {
@@ -368,8 +413,129 @@ function compareHtml(c) {
     ${c.best.deck !== cl.deck ? `<p class="small">${esc(t(srcKey('bestPro', c.source), {label: deckLabel(c.best.deck), score: c.best.score}))}</p>` : ''}
   </details>`;
 }
+
+/* ---------- per-card explanation (viewer) and the deck analysis ---------- */
+const phaseOf = card => card.cost == null ? null : card.cost <= 2 ? 'early' : card.cost <= 4 ? 'mid' : 'late';
+const isMain = line => ['unit', 'spell', 'gear'].includes(line.group);
+const shortName = name => String(name || '').split(' - ')[0];
+const listNames = (lines, max = 5) => lines.slice(0, max).map(l => `${l.count}× ${l.card.name}`).join(', ');
+// "Goes with" rules between this card and the other cards of the deck, both directions.
+function linksOf(line, result) {
+  const pairs = result.scheme.pairs;
+  if (!pairs?.total) return [];
+  const others = result.lines.filter(l => l.key !== line.key);
+  const out = [];
+  for (const o of others) {
+    const into = pairRule(pairs, o.key, line.key);
+    if (into) out.push({text: t('link_in', {x: o.card.name, pct: Math.round(into.conf * 100), n: into.support}), w: into.conf * into.support});
+    const from = pairRule(pairs, line.key, o.key);
+    if (from) out.push({text: t('link_out', {y: o.card.name, pct: Math.round(from.conf * 100), n: from.support}), w: from.conf * from.support});
+  }
+  return out.sort((a, b) => b.w - a.w).slice(0, 5).map(x => x.text);
+}
+function roleSentences(line, result) {
+  const out = [];
+  const phase = isMain(line) ? phaseOf(line.card) : null;
+  if (phase) out.push(t('role_' + phase));
+  const kws = [...keywordsOf(line.card)].filter(k => result.scheme.synergyWords?.has(k));
+  if (kws.length) out.push(t('role_kw', {list: kws.slice(0, 4).join(', ')}));
+  if (line.count > 1) out.push(t('role_copies', {count: line.count}));
+  return out;
+}
+function openView(view) {
+  if (!view?.card) return;
+  const {card, line} = view;
+  const result = last?.result;
+  const facts = [];
+  if (card.cost != null) facts.push(esc(t('fact_cost', {n: card.cost})));
+  if (card.might != null) facts.push(esc(t('fact_might', {n: card.might})));
+  for (const d of card.domain || []) facts.push(esc(d));
+  if (line) facts.push(esc(t('fact_owned', {have: line.have, count: line.count})));
+  const price = line?.price ?? ctx?.cheapest(nameKey(card.name));
+  if (price != null) facts.push(esc(t('fact_price', {price: money(price)})));
+  const sections = [];
+  if (line && result) {
+    if (line.reasons?.length) sections.push({title: t('cv_why'), html: `<ul>${line.reasons.map(r => `<li>${esc(reasonText(r))}</li>`).join('')}</ul>`});
+    const links = linksOf(line, result);
+    if (links.length) sections.push({title: t('cv_links'), html: `<ul>${links.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`});
+    const roles = roleSentences(line, result);
+    if (roles.length) sections.push({title: t('cv_role'), html: roles.map(x => `<p>${esc(x)}</p>`).join('')});
+  }
+  openCard({card, subtitle: card.type || '', facts, sections, textTitle: t('cv_text'),
+    actions: card.code ? [{href: `buy.html?c=${encodeURIComponent(card.code)}`, text: t('cv_buy')}] : []});
+}
+// One sentence per card for the "card by card" list: its strongest reasons, a role and its best link.
+function cardSentence(line, result) {
+  const parts = (line.reasons || []).filter(r => r.code !== 'pro').slice(0, 3).map(reasonText);
+  const roles = [...rolesOf(line.card)].filter(r => ['removal', 'draw', 'ramp', 'trick'].includes(r));
+  if (roles.length && !parts.some(p => p === t('role_' + roles[0]))) parts.push(t('role_' + roles[0]));
+  const link = linksOf(line, result)[0];
+  if (link && !(line.reasons || []).some(r => r.code === 'pair')) parts.push(link);
+  return parts.map(p => p.replace(/\.$/, '')).join('. ') + '.';
+}
+function analysisHtml(result) {
+  const main = result.lines.filter(isMain);
+  const count = list => list.reduce((n, l) => n + l.count, 0);
+  let costSum = 0, costN = 0;
+  for (const l of main) if (l.card.cost != null) { costSum += l.card.cost * l.count; costN += l.count; }
+  const avg = (costSum / (costN || 1)).toFixed(1);
+  const fmt = v => lang === 'hu' ? String(v).replace('.', ',') : String(v);
+  const byPhase = ph => main.filter(l => phaseOf(l.card) === ph).sort((a, b) => (b.value || 0) - (a.value || 0));
+  const early = byPhase('early'), mid = byPhase('mid'), late = byPhase('late');
+  const removal = main.filter(l => rolesOf(l.card).has('removal') || rolesOf(l.card).has('trick')).sort((a, b) => (b.value || 0) - (a.value || 0));
+  const draw = main.filter(l => rolesOf(l.card).has('draw')).sort((a, b) => (b.value || 0) - (a.value || 0));
+  const finishers = late.filter(l => l.group === 'unit').sort((a, b) => (b.card.might || 0) - (a.card.might || 0) || (b.value || 0) - (a.value || 0));
+  // Plan
+  const plan = [t('plan_' + (result.scheme.style || 'midrange'), {early: count(early), avg: fmt(avg)})];
+  if (result.legend.card.text) plan.push(t('plan_legend', {legend: shortName(result.legend.card.name), text: String(result.legend.card.text).replace(/\s+/g, ' ').trim()}));
+  if (result.champion) plan.push(t('plan_champion', {name: result.champion.name}));
+  const words = new Map();
+  for (const l of main) for (const k of keywordsOf(l.card)) if (result.scheme.synergyWords?.has(k)) words.set(k, (words.get(k) || 0) + l.count);
+  const topWords = [...words.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
+  if (topWords.length) plan.push(t('plan_synergy', {list: topWords.map(([word, n]) => t('plan_synergyItem', {word, n})).join(', ')}));
+  if (early.length) plan.push(t('plan_early', {names: listNames(early, 4)}));
+  if (finishers.length) plan.push(t('plan_finishers', {names: listNames(finishers, 3)}));
+  plan.push(removal.length >= 4 ? t('plan_removal', {n: count(removal), names: listNames(removal, 5)}) : t('plan_noRemoval'));
+  if (draw.length) plan.push(t('plan_draw', {names: listNames(draw, 4)}));
+  // Structure: composition, curve, runes, battlefields
+  const structure = [t('phases', {early: count(early), mid: count(mid), late: count(late)})];
+  for (const n of result.notes) if (['composition', 'avgCost', 'cheapUnits', 'interaction', 'runes'].includes(n.code)) structure.push(noteText(n));
+  structure.push(t('bfLine', {list: result.battlefields.map(b => `${b.card.name} (${b.line.reasons.map(reasonText).join(', ')})`).join('; ')}));
+  // Packages: pair rules with both cards in the deck
+  const pairs = result.scheme.pairs, pk = [];
+  if (pairs?.total) {
+    const seen = new Set();
+    for (const a of main) for (const b of main) {
+      if (a.key === b.key || seen.has(b.key + '|' + a.key)) continue;
+      const rule = pairRule(pairs, a.key, b.key);
+      if (!rule) continue;
+      seen.add(a.key + '|' + b.key);
+      pk.push({a: a.card.name, b: b.card.name, pct: Math.round(rule.conf * 100), n: rule.support, w: rule.conf * rule.support * rule.lift});
+    }
+  }
+  pk.sort((x, y) => y.w - x.w);
+  // Watch out
+  const watch = result.notes.filter(n => n.kind === 'warn').map(noteText);
+  // Card by card, by phase
+  const champ = result.lines.filter(l => l.reasons.some(r => r.code === 'champion'));
+  const rest = main.filter(l => !champ.includes(l));
+  const groups = [
+    ['ph_champion', champ], ['ph_early', rest.filter(l => phaseOf(l.card) === 'early')], ['ph_mid', rest.filter(l => phaseOf(l.card) === 'mid')],
+    ['ph_late', rest.filter(l => phaseOf(l.card) === 'late' || l.card.cost == null)], ['ph_bf', result.battlefields.map(b => b.line)], ['ph_rune', result.runes.lines], ['ph_side', result.sideboard],
+  ].filter(([, list]) => list.length);
+  const perCard = groups.map(([key, list]) => `<p class="phase">${esc(t(key))}</p><ul class="per-card">${[...list].sort((a, b) => (a.card.cost ?? 9) - (b.card.cost ?? 9) || (b.value || 0) - (a.value || 0))
+    .map(l => `<li class="cv-tap" ${viewAttr(l.card, l)}><b>${l.count}× ${esc(l.card.name)}</b> — ${esc(cardSentence(l, result))}</li>`).join('')}</ul>`).join('');
+  return `<details class="sec analysis"><summary><span>${esc(t('analysis'))}</span><b>📖</b></summary>
+    <h3>${esc(t('an_plan'))}</h3>${plan.map(x => `<p>${esc(x)}</p>`).join('')}
+    <h3>${esc(t('an_structure'))}</h3>${structure.map(x => `<p>${esc(x)}</p>`).join('')}
+    <h3>${esc(t('an_packages'))}</h3>${pk.length ? `<ul>${pk.slice(0, 8).map(x => `<li>${esc(t('pkg', x))}</li>`).join('')}</ul>` : `<p>${esc(t('noPackages'))}</p>`}
+    <h3>${esc(t('an_watch'))}</h3>${watch.length ? `<ul>${watch.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p>${esc(t('noWatch'))}</p>`}
+    <h3>${esc(t('an_cards'))}</h3>${perCard}
+  </details>`;
+}
 function renderResult(result, settingsUsed) {
   last = {result, settingsUsed};
+  views = [];
   const group = g => result.lines.filter(l => l.group === g && !l.reasons.some(r => r.code === 'champion'));
   const champion = result.lines.filter(l => l.reasons.some(r => r.code === 'champion'));
   const sort = list => [...list].sort((a, b) => (a.card.cost ?? 9) - (b.card.cost ?? 9) || a.card.name.localeCompare(b.card.name));
@@ -424,14 +590,16 @@ function renderResult(result, settingsUsed) {
       ${curveHtml(result.lines)}
     </details>
 
+    ${analysisHtml(result)}
+
     ${upgrades.length ? `<details class="sec"><summary><span>${esc(t('better'))}</span><b>${money(upgrades.reduce((s, u) => s + (u.price || 0) * u.count, 0))}</b></summary>
       <p class="small">${esc(t('betterHint'))}</p><ul class="upgrades">${upgrades.map(u =>
-      `<li><img loading="lazy" src="${esc(u.card.image || '')}" alt=""><span><b>${u.count}× ${esc(u.card.name)}</b>${u.replacesAll?.length ? `<small>${esc(t('replaces', {name: [...new Set(u.replacesAll.map(c => c.name))].join(', ')}))}</small>` : ''}</span><span class="cost">${money(u.price == null ? null : u.price * u.count)}</span>${buyLink(u.card)}</li>`).join('')}</ul></details>` : ''}
+      `<li class="cv-tap" ${viewAttr(u.card)}><img loading="lazy" src="${esc(u.card.image || '')}" alt=""><span><b>${u.count}× ${esc(u.card.name)}</b>${u.replacesAll?.length ? `<small>${esc(t('replaces', {name: [...new Set(u.replacesAll.map(c => c.name))].join(', ')}))}</small>` : ''}</span><span class="cost">${money(u.price == null ? null : u.price * u.count)}</span>${buyLink(u.card)}</li>`).join('')}</ul></details>` : ''}
     ${result.partners?.length ? `<details class="sec"><summary><span>${esc(t('partnersTitle'))}</span><b>${result.partners.length}</b></summary>
       <p class="small">${esc(t('partnersHint'))}</p><ul class="upgrades">${result.partners.map(p =>
-      `<li><img loading="lazy" src="${esc(p.card.image || '')}" alt=""><span><b>${esc(p.card.name)}</b><small>${esc(t('partnerLine', {with: p.with, pct: p.pct, n: p.n}))}</small></span><span class="cost">${p.have ? esc(t('haveIt')) : money(p.price)}</span>${buyLink(p.card)}</li>`).join('')}</ul></details>` : ''}
+      `<li class="cv-tap" ${viewAttr(p.card)}><img loading="lazy" src="${esc(p.card.image || '')}" alt=""><span><b>${esc(p.card.name)}</b><small>${esc(t('partnerLine', {with: p.with, pct: p.pct, n: p.n}))}</small></span><span class="cost">${p.have ? esc(t('haveIt')) : money(p.price)}</span>${buyLink(p.card)}</li>`).join('')}</ul></details>` : ''}
     ${ideas.length ? `<details class="sec"><summary><span>${esc(t('ideas'))}</span><b>${ideas.length}</b></summary><ul class="upgrades">${ideas.map(u =>
-      `<li><img loading="lazy" src="${esc(u.card.image || '')}" alt=""><span><b>+${u.extra || 1}× ${esc(u.card.name)}</b></span><span class="cost">${money(u.price == null ? null : u.price * (u.extra || 1))}</span>${buyLink(u.card)}</li>`).join('')}</ul></details>` : ''}
+      `<li class="cv-tap" ${viewAttr(u.card)}><img loading="lazy" src="${esc(u.card.image || '')}" alt=""><span><b>+${u.extra || 1}× ${esc(u.card.name)}</b></span><span class="cost">${money(u.price == null ? null : u.price * (u.extra || 1))}</span>${buyLink(u.card)}</li>`).join('')}</ul></details>` : ''}
     ${bannedHtml ? `<details class="sec"><summary><span>${esc(t('bannedTitle'))}</span><b>${result.banned.length}</b></summary><ul class="notes banned">${bannedHtml}</ul></details>` : ''}
   </article>`;
 }
@@ -482,6 +650,8 @@ async function generate({variant = false} = {}) {
 $('builder-form').addEventListener('submit', event => { event.preventDefault(); generate(); });
 $('builder-form').addEventListener('input', event => { updateForm(); if (event.target.id !== 'forced' && event.target.id !== 'exclude') persist(); });
 document.addEventListener('click', async event => {
+  const tap = event.target.closest('[data-cv]');
+  if (tap && !event.target.closest('a, button')) { openView(views[Number(tap.dataset.cv)]); return; }
   const pick = event.target.closest('[data-pick]');
   if (pick) { $('legend').value = pick.dataset.pick; $('suggestions').hidden = true; generate(); return; }
   const action = event.target.closest('[data-action]')?.dataset.action;
@@ -542,3 +712,8 @@ async function boot() {
     + (Object.keys(data.prices).length ? '' : ' · ⚠ ' + t('pricesMissing'));
 }
 boot();
+
+document.addEventListener('keydown', event => {
+  const tap = event.target.closest?.('[data-cv]');
+  if (tap && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openView(views[Number(tap.dataset.cv)]); }
+});

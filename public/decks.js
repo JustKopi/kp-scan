@@ -3,6 +3,7 @@ import * as store from './store.js';
 import {mountProfiles} from './profiles.js';
 import {mountNav} from './nav.js';
 import {decodeDeck, extractDeckCode} from './deckcode.js';
+import {openCard} from './cardview.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -12,7 +13,7 @@ const TEXT = {
     back: '← Gyűjtemény', tabEvents: 'Versenydeckek', tabMine: 'Saját deckek', tabBuilder: 'Generátor', searchDecks: 'Legenda, játékos vagy verseny…',
     sortClosest: 'Legközelebb hozzám', sortRecent: 'Legfrissebb verseny', sortCost: 'Legolcsóbb befejezni', onlyComplete: 'Csak ami teljesen összejön',
     newDeck: 'Új deck', deckName: 'Deck neve', createDeck: 'Deck létrehozása',
-    buyLabel: '{name} megvásárlása (Cardmarket)',
+    buyLabel: '{name} megvásárlása (Cardmarket)', cvText: 'A lap szövege', cvBuy: '🛒 Megveszem (Cardmarket)', factCost: '{n} energia', factMight: '{n} Might', factOwned: '{have}/{count} megvan', factPrice: 'darabja ≈ {price}',
     deckSource: 'Illeszd be a RiftAtlas deck linkjét vagy kódját, vagy egy listát (pl. „3 Blade Twirler”). Üresen hagyva üres decket kezdesz.',
     myEmpty: 'Még nincs saját decked. Hozz létre egyet, vagy egy versenydecknél nyomd meg a „Mentés” gombot.',
     addCard: 'Lap hozzáadása a deckhez', searchPlaceholder: 'Név vagy kód…',
@@ -30,7 +31,7 @@ const TEXT = {
     back: '← Collection', tabEvents: 'Tournament decks', tabMine: 'My decks', tabBuilder: 'Generator', searchDecks: 'Legend, player or event…',
     sortClosest: 'Closest to me', sortRecent: 'Most recent event', sortCost: 'Cheapest to finish', onlyComplete: 'Only decks I can build',
     newDeck: 'New deck', deckName: 'Deck name', createDeck: 'Create deck',
-    buyLabel: 'Buy {name} (Cardmarket)',
+    buyLabel: 'Buy {name} (Cardmarket)', cvText: 'Card text', cvBuy: '🛒 Buy it (Cardmarket)', factCost: '{n} energy', factMight: '{n} Might', factOwned: '{have}/{count} owned', factPrice: '≈ {price} each',
     deckSource: 'Paste a RiftAtlas deck link or code, or a list (e.g. "3 Blade Twirler"). Leave empty for a blank deck.',
     myEmpty: 'No decks yet. Create one, or press "Save" on a tournament deck.',
     addCard: 'Add a card to the deck', searchPlaceholder: 'Name or code…',
@@ -111,7 +112,7 @@ function deckCardsHtml(result, {editable = false} = {}) {
   for (const line of result.lines) groups.get(typeGroup(line.card)).push(line);
   return order.filter(key => groups.get(key).length).map(key => `<div class="deck-group">${esc(t(key))}</div>` +
     groups.get(key).sort((a, b) => (b.missing - a.missing) || String(a.card?.name).localeCompare(String(b.card?.name))).map(line => `
-      <div class="deck-card${line.missing ? ' missing' : ''}">
+      <div class="deck-card cv-tap${line.missing ? ' missing' : ''}" data-code="${esc(line.card?.code || line.code)}" data-have="${line.have}" data-count="${line.count}" role="button" tabindex="0">
         <img loading="lazy" src="${esc(line.card?.image || '')}" alt="">
         <span class="n">${line.card?.banned ? '<b class="banned-tag">BANNED</b> ' : ''}${esc(line.card?.name || line.code)}</span>
         <span class="have">${line.have}/${line.count}</span>
@@ -288,7 +289,26 @@ function changeCount(deckId, code, delta) {
   renderMine();
 }
 
+// Tap a card row: the card big, its text, owned count, price and a buy button.
+function openDeckCard(row) {
+  const card = byCode.get(String(row.dataset.code || '').toUpperCase());
+  if (!card) return;
+  const facts = [];
+  if (card.cost != null) facts.push(esc(t('factCost', {n: card.cost})));
+  if (card.might != null) facts.push(esc(t('factMight', {n: card.might})));
+  for (const d of card.domain || []) facts.push(esc(d));
+  facts.push(esc(t('factOwned', {have: row.dataset.have, count: row.dataset.count})));
+  const price = cheapest(card.name);
+  if (price != null) facts.push(esc(t('factPrice', {price: money(price)})));
+  openCard({card, subtitle: card.type || '', facts, textTitle: t('cvText'), actions: [{href: `buy.html?c=${encodeURIComponent(card.code)}`, text: t('cvBuy')}]});
+}
+document.addEventListener('keydown', event => {
+  const row = event.target.closest?.('.deck-card[data-code]');
+  if (row && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openDeckCard(row); }
+});
 document.addEventListener('click', async event => {
+  const cardRow = event.target.closest('.deck-card[data-code]');
+  if (cardRow && !event.target.closest('a, button')) { openDeckCard(cardRow); return; }
   const li = event.target.closest('.deck');
   if (!li) return;
   const id = li.dataset.id;
