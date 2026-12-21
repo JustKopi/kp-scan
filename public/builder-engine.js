@@ -766,7 +766,7 @@ function chooseBattlefields(ctx, scheme, mode) {
   list.sort((a, b) => b.score - a.score);
   return list.slice(0, LIMITS.battlefields).map(b => {
     const reasons = [];
-    if (b.pro >= 0.1) reasons.push({code: 'bfPro', vars: {pct: Math.round(b.pro * 100)}});
+    if (b.pro >= 0.1) reasons.push({code: 'bfPro', vars: {pct: Math.round(b.pro * 100), src: scheme.source}});
     else if (b.glob >= 0.1) reasons.push({code: 'bfGlobal', vars: {pct: Math.round(b.glob * 100)}});
     if (b.syn.words.length) reasons.push({code: 'synergy', vars: {words: b.syn.words.slice(0, 2).join(', ')}});
     if (!reasons.length) reasons.push({code: b.owned ? 'bfOwned' : 'bfFiller'});
@@ -784,7 +784,7 @@ function chooseSideboard(ctx, scheme, cands, deck, mode) {
     if (mode === 'own') n = Math.min(n, Math.max(0, cand.owned - inMain));
     if (n <= 0) continue;
     out.push({key: cand.key, card: cand.card, count: n, group: cand.group, have: Math.min(n, Math.max(0, cand.owned - inMain)), price: cand.price,
-      reasons: [{code: 'side', vars: {pct: Math.round(Math.min(1, w) * 100)}}, ...[...cand.roles].slice(0, 1).map(role => ({code: 'role', vars: {role}}))]});
+      reasons: [{code: 'side', vars: {pct: Math.round(Math.min(1, w) * 100), src: scheme.source}}, ...[...cand.roles].slice(0, 1).map(role => ({code: 'role', vars: {role}}))]});
     size += n;
     if (size >= LIMITS.sideboard) break;
   }

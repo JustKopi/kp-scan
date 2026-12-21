@@ -3,7 +3,7 @@ import * as store from './store.js';
 import {mountProfiles} from './profiles.js';
 import {mountNav} from './nav.js';
 import {prepare, buildDeck, suggestLegends, nameKey, MODES, rolesOf, keywordsOf, pairRule} from './builder-engine.js';
-import {openCard} from './cardview.js';
+import {openCard, cleanText} from './cardview.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -77,7 +77,7 @@ const TEXT = {
     plan_aggro: 'Gyors, támadó pakli. Az első körökben olcsó egységekkel épít nyomást, és mire az ellenfél stabilizálna, már pontokat szerzett. {early} lap kerül legfeljebb 2 energiába, az átlagos költség {avg}.',
     plan_midrange: 'Középtempójú pakli. A 2–4 energiás egységekkel átveszi a táblát, eltávolítással tartja kordában az ellenfelet, a késői körökben pedig nagyobb fenyegetésekkel zárja le a játékot. Az átlagos költség {avg}.',
     plan_control: 'Kontroll pakli. Sok eltávolítással és laphúzással túléli az ellenfél korai rohamát, és a késői körökben erősebb lapokkal nyer. Az átlagos költség {avg}.',
-    plan_legend: 'A legend ({legend}) képessége: „{text}”',
+    plan_legend: 'A legend ({legend}) képessége: „{text}”', roleIs: 'Szerepe: {role}',
     plan_champion: 'A kiválasztott champion, {name}, a Champion zónából indul, így minden játékban elérhető, nem kell rá húzni.',
     plan_synergy: 'A pakli a legend és a champion kulcsszavaira épít: {list}.', plan_synergyItem: '{word} ({n} lap)',
     plan_early: 'Korai játék: {names}.', plan_finishers: 'Késői fenyegetések, ezekkel zár: {names}.',
@@ -85,12 +85,12 @@ const TEXT = {
     plan_draw: 'Laphúzás, értékszerzés: {names}.',
     phases: 'Korai (0–2 energia): {early} lap · Középjáték (3–4): {mid} lap · Késői (5+): {late} lap.',
     bfLine: 'Battlefieldek: {list}.',
-    pkg: '{a} + {b}: a(z) {a} lapot játszó paklik {pct}%-ában {b} is benne van ({n} pakli).',
+    pkg: '{a} + {b}: {art} {a} lapot játszó paklik {pct}%-ában {b} is benne van ({n} pakli).',
     noPackages: 'Ehhez a legendhez még kevés pakli van ahhoz, hogy biztos lap-párokat lehessen mondani.',
     noWatch: 'A szabályok alapján nincs komoly gyengesége.',
     ph_champion: 'Champion', ph_early: 'Korai játék (0–2 energia)', ph_mid: 'Középjáték (3–4 energia)', ph_late: 'Késői játék (5+ energia)', ph_bf: 'Battlefieldek', ph_rune: 'Rúnák', ph_side: 'Sideboard',
     cv_why: 'Miért van benne', cv_links: 'Kapcsolatok ebben a pakliban', cv_role: 'Szerepe a pakliban', cv_text: 'A lap szövege', cv_buy: '🛒 Megveszem (Cardmarket)',
-    link_in: 'A(z) {x} lapot játszó paklik {pct}%-ában ez is benne van ({n} pakli).', link_out: 'Ahol ez a lap benne van, a paklik {pct}%-a {y} lapot is betesz ({n} pakli).',
+    link_in: '{Art} {x} lapot játszó paklik {pct}%-ában ez is benne van ({n} pakli).', link_out: 'Ahol ez a lap benne van, a paklik {pct}%-a {y} lapot is betesz ({n} pakli).',
     role_early: 'Korai lap: az első körökben lerakható, segít felvenni a tempót.', role_mid: 'Középjátékos lap: a 3–4. körtől viszi a játékot.', role_late: 'Késői lap: erre építi a pakli a játék végét.',
     role_kw: 'Kulcsszavai, amikre a pakli épít: {list}.', role_copies: '{count} példány van belőle a pakliban.',
     fact_cost: '{n} energia', fact_might: '{n} Might', fact_owned: '{have}/{count} megvan', fact_price: 'darabja ≈ {price}',
@@ -101,8 +101,9 @@ const TEXT = {
     r_core_community: 'Alaplap: a népszerű közösségi paklik {pct}%-ában, átlag {copies} példány', r_flex_community: 'A közösségi paklik {pct}%-a játssza', r_tech_community: 'Ritkább a közösségi paklikban ({pct}%)',
     r_core_domain: 'Az azonos domainű versenypaklik {pct}%-ában benne van', r_flex_domain: 'Az azonos domainű versenypaklik {pct}%-a játssza', r_tech_domain: 'Ritkább az azonos domainű versenypaklikban ({pct}%)',
     r_pro_community: 'Benne volt az alapul vett közösségi listában',
+    r_bfPro_community: 'A népszerű közösségi paklik {pct}%-a ezt választja ehhez a legendhez', r_bfPro_domain: 'Az azonos domainű versenypaklik {pct}%-a ezt választja', r_side_community: 'A közösségi paklik {pct}%-a hozza sideboardból', r_side_domain: 'Az azonos domainű versenypaklik {pct}%-a hozza sideboardból',
     r_community: 'A legnépszerűbb közösségi paklik {pct}%-ában is benne van ({n} pakli)',
-    r_pair: 'A {with} lapot játszó paklik {pct}%-ában ez is benne van ({n} pakli)',
+    r_pair: '{Art} {with} lapot játszó paklik {pct}%-ában ez is benne van ({n} pakli)',
     n_sourceCommunity: 'Ehhez a legendhez nincs friss versenyeredmény, ezért a séma a RiftAtlas {decks} legnépszerűbb közösségi paklijából tanult (klónozások, kedvelések és frissesség szerint súlyozva). Ez gyengébb jel, mint a versenyeredmény.',
     n_sourceDomain: 'Ehhez a legendhez nincs se versenypakli, se elég közösségi pakli, ezért a séma {decks} azonos domainű versenypakliból tanult. Ezek más legendekhez készültek, ezért a pakli csak becslés.',
     n_communityBase: 'Alap: a(z) „{title}” közösségi lista ({clones} klónozás).',
@@ -115,7 +116,7 @@ const TEXT = {
     bestPro_community: 'A legmagasabb pontszámú közösségi pakli: {label} ({score}/100).', bestPro_domain: 'A legmagasabb pontszámú azonos domainű versenydeck: {label} ({score}/100).',
     cmpTitle_community: 'Legközelebbi közösségi pakli', cmpTitle_domain: 'Legközelebbi azonos domainű versenydeck', clones: '{n} klónozás', openDeck: 'Megnyitás ↗',
     partnersTitle: 'Ami még összetartozik', partnersHint: 'Ezek a lapok kimaradtak, pedig a pakliban lévő egyik lap mellé szinte mindig beteszik őket:',
-    partnerLine: 'A {with} lapot játszó paklik {pct}%-a ezt is beteszi ({n} pakli)', buyLabel: '{name} megvásárlása (Cardmarket)',
+    partnerLine: '{Art} {with} lapot játszó paklik {pct}%-a ezt is beteszi ({n} pakli)', buyLabel: '{name} megvásárlása (Cardmarket)',
   },
   en: {
     back: '← Decks', tabEvents: 'Tournament decks', tabMine: 'My decks', tabBuilder: 'Generator',
@@ -185,7 +186,7 @@ const TEXT = {
     plan_aggro: 'A fast, attacking deck. It builds pressure with cheap units in the first turns and scores before the opponent stabilises. {early} cards cost 2 or less; average cost {avg}.',
     plan_midrange: 'A midrange deck. Its 2–4 cost units take the board, removal keeps the opponent in check, and bigger threats close the game late. Average cost {avg}.',
     plan_control: 'A control deck. Lots of removal and card draw survive the early rush, and stronger cards win late. Average cost {avg}.',
-    plan_legend: 'The legend ({legend}): "{text}"',
+    plan_legend: 'The legend ({legend}): "{text}"', roleIs: 'Role: {role}',
     plan_champion: 'The chosen champion, {name}, starts in the Champion zone, so it is available every game without drawing it.',
     plan_synergy: 'The deck builds on the legend and champion keywords: {list}.', plan_synergyItem: '{word} ({n} cards)',
     plan_early: 'Early game: {names}.', plan_finishers: 'Late threats that close the game: {names}.',
@@ -209,6 +210,7 @@ const TEXT = {
     r_core_community: 'Core: in {pct}% of popular community decks, {copies} copies on average', r_flex_community: '{pct}% of community decks play it', r_tech_community: 'Less common in community decks ({pct}%)',
     r_core_domain: 'In {pct}% of same-domain tournament decks', r_flex_domain: '{pct}% of same-domain tournament decks play it', r_tech_domain: 'Less common in same-domain tournament decks ({pct}%)',
     r_pro_community: 'In the community list used as the base',
+    r_bfPro_community: '{pct}% of popular community decks pick it for this legend', r_bfPro_domain: '{pct}% of same-domain tournament decks pick it', r_side_community: '{pct}% of community decks side it in', r_side_domain: '{pct}% of same-domain tournament decks side it in',
     r_community: 'Also in {pct}% of the most popular community decks ({n} decks)',
     r_pair: 'In {pct}% of decks that play {with} ({n} decks)',
     n_sourceCommunity: 'No recent tournament results for this legend, so the scheme learned from the {decks} most popular RiftAtlas community decks (weighted by clones, likes and recency). That is a weaker signal than results.',
@@ -236,6 +238,8 @@ const money = value => value == null ? '—' : currency() === 'HUF'
   ? new Intl.NumberFormat(lang === 'hu' ? 'hu-HU' : 'en-GB', {style: 'currency', currency: 'HUF', maximumFractionDigits: 0}).format(value * rate)
   : new Intl.NumberFormat(lang === 'hu' ? 'hu-HU' : 'en-GB', {style: 'currency', currency: 'EUR'}).format(value);
 const styleName = s => t('s_' + s);
+// Hungarian definite article before a name: "az" before a vowel, "a" otherwise (English: empty).
+const art = (name, cap = false) => lang !== 'hu' ? '' : (/^[aáeéiíoóöőuúüű]/i.test(String(name || '').trim()) ? (cap ? 'Az' : 'az') : (cap ? 'A' : 'a'));
 // 🛒 → buy.html redirects to the Cardmarket page of the cheapest printing.
 const buyLink = card => card?.code ? `<a class="buy-link" href="buy.html?c=${encodeURIComponent(card.code)}" target="_blank" rel="noopener" aria-label="${esc(t('buyLabel', {name: card.name}))}" title="${esc(t('buyLabel', {name: card.name}))}">🛒</a>` : '';
 
@@ -329,8 +333,10 @@ function restore() {
 
 /* ---------- rendering ---------- */
 const reasonText = r => {
-  if (r.code === 'role') return t('role_' + r.vars.role);
-  const vars = lang === 'hu' && r.vars?.copies ? {...r.vars, copies: r.vars.copies.replace('.', ',')} : r.vars;
+  if (r.code === 'role') return t('roleIs', {role: t('role_' + r.vars.role)});
+  const vars = {...(r.vars || {})};
+  if (lang === 'hu' && vars.copies) vars.copies = vars.copies.replace('.', ',');
+  if (vars.with) vars.Art = art(vars.with, true);
   const sourced = r.vars?.src && r.vars.src !== 'tournament' && TEXT[lang]['r_' + r.code + '_' + r.vars.src];
   return t(sourced ? 'r_' + r.code + '_' + r.vars.src : 'r_' + r.code, vars);
 };
@@ -427,7 +433,7 @@ function linksOf(line, result) {
   const out = [];
   for (const o of others) {
     const into = pairRule(pairs, o.key, line.key);
-    if (into) out.push({text: t('link_in', {x: o.card.name, pct: Math.round(into.conf * 100), n: into.support}), w: into.conf * into.support});
+    if (into) out.push({text: t('link_in', {Art: art(o.card.name, true), x: o.card.name, pct: Math.round(into.conf * 100), n: into.support}), w: into.conf * into.support});
     const from = pairRule(pairs, line.key, o.key);
     if (from) out.push({text: t('link_out', {y: o.card.name, pct: Math.round(from.conf * 100), n: from.support}), w: from.conf * from.support});
   }
@@ -468,7 +474,8 @@ function openView(view) {
 function cardSentence(line, result) {
   const parts = (line.reasons || []).filter(r => r.code !== 'pro').slice(0, 3).map(reasonText);
   const roles = [...rolesOf(line.card)].filter(r => ['removal', 'draw', 'ramp', 'trick'].includes(r));
-  if (roles.length && !parts.some(p => p === t('role_' + roles[0]))) parts.push(t('role_' + roles[0]));
+  const roleText = roles.length ? t('roleIs', {role: t('role_' + roles[0])}) : null;
+  if (roleText && !parts.includes(roleText)) parts.push(roleText);
   const link = linksOf(line, result)[0];
   if (link && !(line.reasons || []).some(r => r.code === 'pair')) parts.push(link);
   return parts.map(p => p.replace(/\.$/, '')).join('. ') + '.';
@@ -487,7 +494,7 @@ function analysisHtml(result) {
   const finishers = late.filter(l => l.group === 'unit').sort((a, b) => (b.card.might || 0) - (a.card.might || 0) || (b.value || 0) - (a.value || 0));
   // Plan
   const plan = [t('plan_' + (result.scheme.style || 'midrange'), {early: count(early), avg: fmt(avg)})];
-  if (result.legend.card.text) plan.push(t('plan_legend', {legend: shortName(result.legend.card.name), text: String(result.legend.card.text).replace(/\s+/g, ' ').trim()}));
+  if (result.legend.card.text) plan.push(t('plan_legend', {legend: shortName(result.legend.card.name), text: cleanText(result.legend.card.text).replace(/\s+/g, ' ')}));
   if (result.champion) plan.push(t('plan_champion', {name: result.champion.name}));
   const words = new Map();
   for (const l of main) for (const k of keywordsOf(l.card)) if (result.scheme.synergyWords?.has(k)) words.set(k, (words.get(k) || 0) + l.count);
@@ -528,7 +535,7 @@ function analysisHtml(result) {
   return `<details class="sec analysis"><summary><span>${esc(t('analysis'))}</span><b>📖</b></summary>
     <h3>${esc(t('an_plan'))}</h3>${plan.map(x => `<p>${esc(x)}</p>`).join('')}
     <h3>${esc(t('an_structure'))}</h3>${structure.map(x => `<p>${esc(x)}</p>`).join('')}
-    <h3>${esc(t('an_packages'))}</h3>${pk.length ? `<ul>${pk.slice(0, 8).map(x => `<li>${esc(t('pkg', x))}</li>`).join('')}</ul>` : `<p>${esc(t('noPackages'))}</p>`}
+    <h3>${esc(t('an_packages'))}</h3>${pk.length ? `<ul>${pk.slice(0, 8).map(x => `<li>${esc(t('pkg', {...x, art: art(x.a)}))}</li>`).join('')}</ul>` : `<p>${esc(t('noPackages'))}</p>`}
     <h3>${esc(t('an_watch'))}</h3>${watch.length ? `<ul>${watch.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p>${esc(t('noWatch'))}</p>`}
     <h3>${esc(t('an_cards'))}</h3>${perCard}
   </details>`;
@@ -597,7 +604,7 @@ function renderResult(result, settingsUsed) {
       `<li class="cv-tap" ${viewAttr(u.card)}><img loading="lazy" src="${esc(u.card.image || '')}" alt=""><span><b>${u.count}× ${esc(u.card.name)}</b>${u.replacesAll?.length ? `<small>${esc(t('replaces', {name: [...new Set(u.replacesAll.map(c => c.name))].join(', ')}))}</small>` : ''}</span><span class="cost">${money(u.price == null ? null : u.price * u.count)}</span>${buyLink(u.card)}</li>`).join('')}</ul></details>` : ''}
     ${result.partners?.length ? `<details class="sec"><summary><span>${esc(t('partnersTitle'))}</span><b>${result.partners.length}</b></summary>
       <p class="small">${esc(t('partnersHint'))}</p><ul class="upgrades">${result.partners.map(p =>
-      `<li class="cv-tap" ${viewAttr(p.card)}><img loading="lazy" src="${esc(p.card.image || '')}" alt=""><span><b>${esc(p.card.name)}</b><small>${esc(t('partnerLine', {with: p.with, pct: p.pct, n: p.n}))}</small></span><span class="cost">${p.have ? esc(t('haveIt')) : money(p.price)}</span>${buyLink(p.card)}</li>`).join('')}</ul></details>` : ''}
+      `<li class="cv-tap" ${viewAttr(p.card)}><img loading="lazy" src="${esc(p.card.image || '')}" alt=""><span><b>${esc(p.card.name)}</b><small>${esc(t('partnerLine', {Art: art(p.with, true), with: p.with, pct: p.pct, n: p.n}))}</small></span><span class="cost">${p.have ? esc(t('haveIt')) : money(p.price)}</span>${buyLink(p.card)}</li>`).join('')}</ul></details>` : ''}
     ${ideas.length ? `<details class="sec"><summary><span>${esc(t('ideas'))}</span><b>${ideas.length}</b></summary><ul class="upgrades">${ideas.map(u =>
       `<li class="cv-tap" ${viewAttr(u.card)}><img loading="lazy" src="${esc(u.card.image || '')}" alt=""><span><b>+${u.extra || 1}× ${esc(u.card.name)}</b></span><span class="cost">${money(u.price == null ? null : u.price * (u.extra || 1))}</span>${buyLink(u.card)}</li>`).join('')}</ul></details>` : ''}
     ${bannedHtml ? `<details class="sec"><summary><span>${esc(t('bannedTitle'))}</span><b>${result.banned.length}</b></summary><ul class="notes banned">${bannedHtml}</ul></details>` : ''}

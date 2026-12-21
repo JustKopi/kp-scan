@@ -2,6 +2,12 @@
 // Phone: image on top, text below (scrolls). Desktop: image left, text right. Esc / × / backdrop closes.
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
+// Catalogue text uses icon codes (":rb_rune_fury:", ":rb_energy_2:") and HTML entities; make them readable.
+export const cleanText = text => String(text || '').replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"')
+  .replace(/:rb_rune_rainbow:/g, '[any rune]').replace(/:rb_rune_(\w+):/g, (_, d) => `[${d[0].toUpperCase() + d.slice(1)}]`)
+  .replace(/:rb_energy_(\d+):/g, '[$1 energy]').replace(/:rb_might:/g, '[Might]').replace(/:rb_exhaust:/g, '[Exhaust]').replace(/:rb_(\w+):/g, '[$1]')
+  .replace(/\[>\]/g, '→').replace(/[ \t]+\n/g, '\n').trim();
+
 let dialog = null;
 function ensure() {
   if (dialog) return dialog;
@@ -25,7 +31,7 @@ export function openCard({card, subtitle = '', facts = [], sections = [], action
   img.src = card.image || '';
   img.alt = card.name || '';
   d.querySelector('.cv-img').hidden = !card.image;
-  const rules = String(card.text || '').trim();
+  const rules = cleanText(card.text);
   d.querySelector('.cv-body').innerHTML = `
     <h2>${esc(card.name)}</h2>
     ${subtitle ? `<p class="cv-sub">${esc(subtitle)}</p>` : ''}
