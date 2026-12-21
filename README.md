@@ -46,6 +46,7 @@ Kézi virtuális asztal 1v1 gyakorláshoz, a Deckek oldal „Asztal” fülérő
 - **Fizetés-segéd:** kijátszáskor kiszámolja, melyik rúnát kell exhaustolni és melyiket recycle-ölni; ha nincs elég, megkérdezi, kijátszod-e mégis.
 - **Jelzések:** final point (7 pontnál Conquer → lap helyett pont csak, ha minden más battlefieldről pontoztál), 8 pontnál győzelem rögzítése, Showdown Focus és passzok, Might összeg battlefieldenként.
 - **Kényelem:** húzd-és-ejtsd, koppintásra menü, nagyítás (hosszú nyomás), sebzés/buff/Might/stun jelölők, Chain, Hidden helyek, pakli átnézése / felső lapok, Burn, Burn Out, kocka és pénz, chat és gyorsüzenetek, visszavonás (Ctrl+Z) és visszatekerés a napló bármely pontjára (utolsó 40 lépés), animációk és hangok, gyorsbillentyűk.
+- **Telefonon** saját elrendezés álló és fekvő helyzetre: a rúnák és a paklik kis gombok, koppintásra alulról nagy kártyakép és nagy gombok jönnek fel. Mozgatás: koppintás → „Mozgatás: koppints a célra”, vagy nyomd meg ~0,3 mp-ig a lapot és húzd (a sima húzás görget). Fekve a kéz és a gombok jobb oldalt vannak.
 - A rejtett lapok (kéz, pakli) a böngésző memóriájában ott vannak, csak a felület nem mutatja: barátok közti gyakorlásra készült.
 - Teszt: `node tests/play-engine.mjs`.
 

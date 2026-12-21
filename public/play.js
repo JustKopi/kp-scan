@@ -342,6 +342,17 @@ async function playCard(id, to) {
   if (choice === 'free') dispatch({type: 'play', id, to, enterExhausted});
 }
 
+/* ---------- layout: phones get their own compact table ---------- */
+const mobileQuery = matchMedia('(max-width: 900px), (max-height: 520px)');
+const mobile = () => mobileQuery.matches;
+const landscape = () => mobile() && innerWidth > innerHeight;
+function applyLayout() {
+  const table = $('table');
+  table.classList.toggle('mobile', mobile());
+  table.classList.toggle('landscape', landscape());
+  table.classList.toggle('portrait', mobile() && !landscape());
+}
+
 /* ---------- table rendering ---------- */
 const opp = () => (me === 'p1' ? 'p2' : 'p1');
 const canSee = obj => {
@@ -382,7 +393,7 @@ function cardHtml(id, extra = '') {
 
 function zoneHtml(zone, label, cls = '') {
   const ids = game.zones[zone] || [];
-  return `<div class="zone ${cls}" data-zone="${zone}"><span class="zlabel">${label}</span><div class="cards">${ids.map(id => cardHtml(id)).join('')}</div></div>`;
+  return `<div class="zone ${cls} ${ids.length >= 5 ? 'crowd' : ''}" data-zone="${zone}"><span class="zlabel">${label}</span><div class="cards">${ids.map(id => cardHtml(id)).join('')}</div></div>`;
 }
 
 function pileHtml(zone, label) {
@@ -395,7 +406,34 @@ function pileHtml(zone, label) {
     <span class="count">${label} · ${ids.length}</span></button>`;
 }
 
+function runeChips(pid) {
+  const groups = new Map();
+  for (const id of game.zones[`${pid}.runes`]) {
+    const dom = runeDomain(id);
+    const g = groups.get(dom) || {ready: 0, total: 0};
+    g.total++;
+    if (!game.objs[id].ex) g.ready++;
+    groups.set(dom, g);
+  }
+  const icon = dom => dom === 'Any' ? 'icons/rune-rainbow.svg' : `icons/rune-${dom.toLowerCase()}-filled.svg`;
+  return `<div class="rune-chips" data-zone="${pid}.runes">${[...groups].map(([dom, g]) =>
+    `<button type="button" class="rchip ${g.ready ? '' : 'spent'}" data-rune-dom="${dom}" data-rune-owner="${pid}" title="${dom}: ${g.ready} ready / ${g.total}"><img src="${icon(dom)}" alt="${dom}">${g.ready}/${g.total}</button>`).join('')
+    || '<span class="muted small">0 rúna</span>'}</div>`;
+}
+const pileChip = (zone, label) => `<button type="button" class="pchip" data-pile="${zone}" data-zone="${zone}">${label} ${game.zones[zone].length}</button>`;
+
+function sideHtmlMobile(pid) {
+  const mine = pid === me;
+  const hand = game.zones[`${pid}.hand`];
+  return `<section class="mside ${mine ? 'me' : 'opp'}">
+    <div class="mini" data-zone="${pid}.legend">${game.zones[`${pid}.legend`].map(id => cardHtml(id)).join('')}<div class="cards" data-zone="${pid}.champ">${game.zones[`${pid}.champ`].map(id => cardHtml(id)).join('')}</div></div>
+    ${zoneHtml(`${pid}.base`, `Base · ${esc(game.players[pid].name)}`, 'mbase')}
+    <div class="mchips">${runeChips(pid)}${pileChip(`${pid}.deck`, 'Pakli')}${pileChip(`${pid}.trash`, 'Trash')}${pileChip(`${pid}.banish`, 'Banish')}${pileChip(`${pid}.runeDeck`, 'Rúnák')}${game.zones[`${pid}.side`].length ? pileChip(`${pid}.side`, 'Side') : ''}${!mine ? `<span class="pchip" data-zone="${pid}.hand">✋ ${hand.length}</span>` : ''}</div>
+  </section>`;
+}
+
 function sideHtml(pid) {
+  if (mobile()) return sideHtmlMobile(pid);
   const mine = pid === me;
   const piles = `<div class="piles">${pileHtml(`${pid}.deck`, 'Pakli')}${pileHtml(`${pid}.runeDeck`, 'Rúnák')}${pileHtml(`${pid}.trash`, 'Trash')}${pileHtml(`${pid}.banish`, 'Banish')}${game.zones[`${pid}.side`].length ? pileHtml(`${pid}.side`, 'Side') : ''}</div>`;
   const legend = `<div class="zone legend-zone" data-zone="${pid}.legend" style="display:flex;gap:6px"><span class="zlabel">Legend · Champion</span>
@@ -427,7 +465,13 @@ function bfHtml(bf, i) {
   const ctrlName = bf.controller ? game.players[bf.controller].name : 'senki';
   return `<div class="bf ${ctrl} ${game.showdown === bf.zone ? 'showdown' : ''}" data-bf="${bf.zone}">
     ${zoneHtml(`${bf.zone}.${opp()}`, `${esc(game.players[opp()].name)}`, 'units opp')}
-    <div class="bf-head">
+    ${mobile() ? `<div class="bf-head m">
+      <button type="button" class="bf-name" data-bf-act="menu" data-bf-zone="${bf.zone}" data-zone="${bf.zone}">${esc(bfCard ? cardName(game.objs[bfCard].code) : `${i + 1}. battlefield`)}</button>
+      <span class="might"><span class="me">⚔${mightAt(`${bf.zone}.${me}`)}</span>:<span class="opp">⚔${mightAt(`${bf.zone}.${opp()}`)}</span></span>
+      ${bf.controller ? `<span class="tag">${bf.controller === me ? 'tiéd' : 'övé'}</span>` : ''}${scoredMe ? '<span class="tag scored">✓</span>' : ''}
+      <button data-bf-act="conquer" data-bf-zone="${bf.zone}" ${scoredMe ? 'disabled' : ''}>Conquer</button>
+      <button data-bf-act="hold" data-bf-zone="${bf.zone}" class="${canHold ? 'glow' : ''}" ${scoredMe ? 'disabled' : ''}>Hold</button>
+    </div>` : `<div class="bf-head">
       <div class="bf-card" data-zone="${bf.zone}">${bfCard ? cardHtml(bfCard) : '<span class="muted">Nincs battlefield</span>'}</div>
       <div class="bf-info">
         <span class="might"><span class="me">⚔${mightAt(`${bf.zone}.${me}`)}</span> vs <span class="opp">⚔${mightAt(`${bf.zone}.${opp()}`)}</span></span>
@@ -438,14 +482,16 @@ function bfHtml(bf, i) {
           <button data-bf-act="menu" data-bf-zone="${bf.zone}">⋯</button>
         </span>
       </div>
-    </div>
+    </div>`}
     ${zoneHtml(`${bf.zone}.${me}`, `${esc(game.players[me].name)}`, 'units me')}
-    <div class="fd-row">${zoneHtml(`${bf.zone}.fd.${me}`, 'Hidden (te)')}${zoneHtml(`${bf.zone}.fd.${opp()}`, 'Hidden (ellenfél)')}</div>
+    ${mobile() && !game.zones[`${bf.zone}.fd.${me}`].length && !game.zones[`${bf.zone}.fd.${opp()}`].length ? ''
+      : `<div class="fd-row">${zoneHtml(`${bf.zone}.fd.${me}`, 'Hidden (te)')}${zoneHtml(`${bf.zone}.fd.${opp()}`, 'Hidden (ellenfél)')}</div>`}
   </div>`;
 }
 
 function render(prev) {
   if (!game) return;
+  applyLayout();
   const rects = prev ? captureRects() : null;
   renderTopbar();
   renderBanner();
@@ -460,6 +506,7 @@ function render(prev) {
   renderPool();
   renderControls();
   renderLog();
+  renderMbar();
   if (rects) animateMoves(rects, prev);
   effects(prev);
 }
@@ -526,6 +573,24 @@ function renderControls() {
     <button data-act="points-plus">Pont +</button>
     <button data-act="dice">🎲 d6</button>
     <button data-act="coin">🪙 Pénz</button>`;
+}
+
+function renderMbar() {
+  const bar = $('mbar');
+  if (!mobile()) { bar.innerHTML = ''; return; }
+  const pool = game.players[me].pool;
+  const power = Object.entries(pool.p).map(([dom, n]) => `${n}${dom === 'Any' ? '◇' : dom[0]}`).join(' ');
+  const t = game.turn;
+  const playing = game.phase === 'play' || game.phase === 'ready';
+  const myTurn = t.player === me;
+  const last = [...game.log].reverse().find(e => e.kind !== 'hint') || {text: ''};
+  bar.innerHTML = `<button type="button" class="mpool" data-act="panel" title="Rune Pool">⚡${pool.e}${power ? ' ◆' + esc(power) : ''}</button>
+    ${playing && myTurn && !t.started ? '<button type="button" class="primary" data-act="start-turn">Kör kezdése</button>' : ''}
+    ${playing && myTurn && t.started ? '<button type="button" class="primary" data-act="end-turn">Kör vége</button>' : ''}
+    ${role === 'solo' ? '<button type="button" data-act="swap" title="Oldalváltás">⇅</button>' : ''}
+    <button type="button" data-act="draw">Húzás</button>
+    <button type="button" class="ticker" data-act="panel">${esc(last.text)}</button>
+    <button type="button" data-act="panel" aria-label="Napló és vezérlők">⋯</button>`;
 }
 
 function renderLog() {
@@ -676,15 +741,25 @@ function sound(kind) {
 
 /* ---------- menus, dialogs ---------- */
 function closeMenu() { $('menu').hidden = true; }
-function openMenu(x, y, title, items) {
+function openMenu(x, y, title, items, image = null) {
   const menu = $('menu');
-  menu.innerHTML = `<div class="title">${esc(title)}</div>` + items.map(item => {
+  const sheet = mobile();
+  const buttons = items.map(item => {
     if (item === '-') return '<hr>';
     if (Array.isArray(item)) return `<div class="grp">${item.map(b => `<button data-i="${b.key}">${esc(b.label)}</button>`).join('')}</div>`;
     return `<button data-i="${item.key}">${esc(item.label)}</button>`;
   }).join('');
+  menu.classList.toggle('sheet', sheet);
+  menu.classList.toggle('wide', sheet && landscape());
+  menu.innerHTML = sheet
+    ? `<div class="sheet-body">${image ? `<img class="sheet-img" src="${esc(image)}" alt="">` : ''}<div class="sheet-actions"><div class="title">${esc(title)}</div>${buttons}<button data-i="close" class="close">Bezárás</button></div></div>`
+    : `<div class="title">${esc(title)}</div>${buttons}`;
   const handlers = new Map(items.flat().filter(i => i && i !== '-').map(i => [i.key, i.run]));
+  handlers.set('close', () => {});
+  const openedAt = performance.now();
   menu.onclick = event => {
+    // A tap opens the menu on pointerup; ignore the click that the same tap fires right after.
+    if (performance.now() - openedAt < 350) return;
     const button = event.target.closest('button[data-i]');
     if (!button) return;
     const run = handlers.get(button.dataset.i);
@@ -692,6 +767,7 @@ function openMenu(x, y, title, items) {
     run?.();
   };
   menu.hidden = false;
+  if (sheet) { menu.style.left = ''; menu.style.top = ''; return; }
   const r = menu.getBoundingClientRect();
   menu.style.left = Math.max(6, Math.min(x, innerWidth - r.width - 6)) + 'px';
   menu.style.top = Math.max(6, Math.min(y, innerHeight - r.height - 6)) + 'px';
@@ -737,7 +813,8 @@ function cardMenu(id, x, y) {
   const title = visible ? cardName(code) : 'Lefordított lap';
   const items = [];
   const move = (to, extra = {}) => dispatch({type: 'move', ids: [id], to, ...extra});
-  if (visible) items.push(mk('🔍 Nagyítás', () => showPreview(id, true)));
+  if (visible && !mobile()) items.push(mk('🔍 Nagyítás', () => showPreview(id, true)));
+  const pickMove = mk('↔ Mozgatás: koppints a célra', () => startPendingMove(id));
 
   if (zone.endsWith('.hand') && mine) {
     if (game.phase === 'mulligan' && !game.players[me].mulligan) {
@@ -747,7 +824,7 @@ function cardMenu(id, x, y) {
     items.push(...bfTargets((bf, i) => mk(`Kijátszás a(z) ${i + 1}. battlefieldre`, () => playCard(id, `${bf.zone}.${owner}`))));
     items.push(mk('Chainre (spell)', () => playCard(id, 'chain')));
     items.push(...bfTargets((bf, i) => mk(`Elrejtés (Hidden) a(z) ${i + 1}. battlefielden`, () => playCard(id, `${bf.zone}.fd.${owner}`))));
-    items.push('-');
+    items.push(pickMove, '-');
     items.push(mk(obj.rev ? 'Felfedés vége' : 'Felfedés (Reveal)', () => dispatch({type: 'reveal', id})));
     items.push(mk('Eldobás (Trash)', () => move(`${owner}.trash`)));
     items.push([mk('Pakli tetejére', () => move(`${owner}.deck`, {position: 'top'})), mk('Pakli aljára', () => move(`${owner}.deck`, {position: 'bottom'}))]);
@@ -785,6 +862,7 @@ function cardMenu(id, x, y) {
     items.push('-');
     for (const dest of dests) items.push(mk(`Mozgás → ${dest.endsWith('.base') ? 'Base' : `${Number(dest[2]) + 1}. battlefield`} (exhaust)`, () => move(dest, {exhaust: true})));
     if (!zone.endsWith('.base')) items.push(mk('Recall (Base, nem mozgás)', () => move(`${owner}.base`)));
+    items.push(pickMove);
     items.push('-');
     items.push([mk('Sebzés +1', () => dispatch({type: 'counter', id, field: 'dmg', delta: 1})), mk('−1', () => dispatch({type: 'counter', id, field: 'dmg', delta: -1}))]);
     items.push([mk('Buff +1', () => dispatch({type: 'counter', id, field: 'buff', delta: 1})), mk('−1', () => dispatch({type: 'counter', id, field: 'buff', delta: -1}))]);
@@ -796,13 +874,13 @@ function cardMenu(id, x, y) {
     items.push(mk('Kézbe', () => move(`${owner}.hand`)));
     items.push([mk('Pakli teteje', () => move(`${owner}.deck`, {position: 'top'})), mk('Pakli alja', () => move(`${owner}.deck`, {position: 'bottom'}))]);
   }
-  openMenu(x, y, title, items);
+  openMenu(x, y, title, items, visible ? info(code)?.image : null);
 }
 
 function battlefieldMenu(bfZone, x, y) {
   const n = Number(bfZone.slice(2)) + 1;
   const items = [
-    mk('🔍 Nagyítás', () => game.zones[bfZone][0] && showPreview(game.zones[bfZone][0], true)),
+    ...(mobile() ? [] : [mk('🔍 Nagyítás', () => game.zones[bfZone][0] && showPreview(game.zones[bfZone][0], true))]),
     mk('Showdown indítása itt (Focus: én)', () => dispatch({type: 'showdown', bf: bfZone, focus: me})),
     mk('Irányító: én', () => dispatch({type: 'control', bf: bfZone, pid: me})),
     mk(`Irányító: ${game.players[opp()].name}`, () => dispatch({type: 'control', bf: bfZone, pid: opp()})),
@@ -810,7 +888,8 @@ function battlefieldMenu(bfZone, x, y) {
     mk(`${game.players[opp()].name}: Conquer itt`, () => score(bfZone, 'conquer', opp())),
     mk(`${game.players[opp()].name}: Hold itt`, () => score(bfZone, 'hold', opp())),
   ];
-  openMenu(x, y, `${n}. battlefield`, items);
+  const bfCard = game.zones[bfZone][0];
+  openMenu(x, y, bfCard ? cardName(game.objs[bfCard].code) : `${n}. battlefield`, items, bfCard ? info(game.objs[bfCard].code)?.image : null);
 }
 
 async function score(bf, kind, pid = me) {
@@ -826,6 +905,48 @@ async function score(bf, kind, pid = me) {
     }
   }
   dispatch({type: 'score', bf, kind, pid});
+}
+
+function runeMenu(pid, dom, x, y) {
+  if (pid !== me && role !== 'solo') return toast('Ezek az ellenfél rúnái.');
+  const runes = game.zones[`${pid}.runes`].filter(id => runeDomain(id) === dom);
+  const ready = runes.find(id => !game.objs[id].ex);
+  const spent = runes.find(id => game.objs[id].ex) || ready;
+  openMenu(x, y, `${dom} rúnák: ${runes.filter(id => !game.objs[id].ex).length} ready / ${runes.length}`, [
+    ...(ready ? [mk('⚡ +1 Energy (egy rúna exhaust)', () => dispatch({type: 'runeEnergy', id: ready}))] : []),
+    ...(spent ? [mk(`◆ +1 ${dom} Power (egy rúna recycle)`, () => dispatch({type: 'runePower', id: spent, domain: dom}))] : []),
+    ...(ready ? [mk('Exhaust Energy nélkül', () => dispatch({type: 'exhaust', ids: [ready], value: true}))] : []),
+    ...(runes.some(id => game.objs[id].ex) ? [mk('Ready (egy rúna)', () => dispatch({type: 'exhaust', ids: [runes.find(id => game.objs[id].ex)], value: false}))] : []),
+    mk('Rúnák egyenként…', () => openRunes(pid)),
+  ], info(game.objs[runes[0]]?.code)?.image);
+}
+
+function openRunes(pid) {
+  const d = $('dialog');
+  const ids = game.zones[`${pid}.runes`];
+  d.innerHTML = `<h3>Rúnák (${ids.filter(id => !game.objs[id].ex).length} ready / ${ids.length})</h3><p class="muted small">Koppints egy rúnára.</p>
+    <div class="grid">${ids.map(id => `<div class="item">${cardHtml(id)}<span>${game.objs[id].ex ? 'exhausted' : 'ready'}</span></div>`).join('')}</div><div class="actions"><button value="close">Bezárás</button></div>`;
+  d.onclick = event => {
+    const card = event.target.closest('.card[data-id]');
+    if (card) { d.close(); const r = card.getBoundingClientRect(); return cardMenu(card.dataset.id, r.left, r.bottom); }
+    if (event.target.closest('button[value="close"]')) d.close();
+  };
+  d.showModal();
+}
+
+let pendingMove = null;
+function startPendingMove(id) {
+  pendingMove = id;
+  document.body.classList.add('picking');
+  document.querySelector(`.card[data-id="${id}"]`)?.classList.add('lifted');
+  toast('Koppints a célhelyre. Mégse: koppints újra a lapra.');
+}
+function finishPendingMove(zoneEl) {
+  const id = pendingMove;
+  pendingMove = null;
+  document.body.classList.remove('picking');
+  for (const el of document.querySelectorAll('.lifted')) el.classList.remove('lifted');
+  if (id && zoneEl?.dataset.zone) moveCardTo(id, zoneEl.dataset.zone);
 }
 
 function toggleMulligan(id) {
@@ -915,53 +1036,63 @@ function showPreview(id, full = false) {
 function hidePreview() { if (!$('preview').classList.contains('full')) $('preview').hidden = true; }
 
 /* ---------- drag & drop ---------- */
+// Mouse: drag straight away. Touch: hold ~0.3 s to lift the card (a short swipe still scrolls), then drag.
 let drag = null;
 function onPointerDown(event) {
   if (event.button === 2) return;
   const card = event.target.closest('.card[data-id]');
   if (!card || card.closest('dialog')) return;
-  drag = {id: card.dataset.id, el: card, x: event.clientX, y: event.clientY, moved: false, ghost: null, long: null};
-  drag.long = setTimeout(() => { if (drag && !drag.moved && event.pointerType !== 'mouse') { showPreview(drag.id, false); drag.previewed = true; } }, 450);
+  const touch = event.pointerType !== 'mouse';
+  drag = {id: card.dataset.id, el: card, x: event.clientX, y: event.clientY, moved: false, armed: !touch, touch};
+  if (touch) drag.timer = setTimeout(() => {
+    if (drag && !drag.moved) { drag.armed = true; drag.el.classList.add('lifted'); navigator.vibrate?.(12); }
+  }, 280);
+}
+function canDrag(id) {
+  const obj = game.objs[id];
+  return obj.owner === me || role === 'solo' || E.isPublic(E.zoneOf(game, id) || '');
 }
 function onPointerMove(event) {
   if (!drag) return;
   const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
   if (!drag.moved && Math.hypot(dx, dy) < 8) return;
-  const obj = game.objs[drag.id];
-  const mine = obj.owner === me || role === 'solo' || E.isPublic(E.zoneOf(game, drag.id) || '');
-  if (!mine) return;
+  if (!drag.armed) { clearTimeout(drag.timer); drag = null; return; } // a swipe: let the page scroll
+  if (!canDrag(drag.id)) return;
   if (!drag.moved) {
     drag.moved = true;
-    clearTimeout(drag.long);
     hidePreview();
     const r = drag.el.getBoundingClientRect();
     drag.ghost = drag.el.cloneNode(true);
     drag.ghost.classList.add('ghost');
+    drag.ghost.classList.remove('lifted');
     drag.ghost.style.width = r.width + 'px';
-    drag.off = {x: drag.x - r.left, y: drag.y - r.top};
+    drag.off = drag.touch ? {x: r.width / 2, y: r.height * .9} : {x: drag.x - r.left, y: drag.y - r.top};
     document.body.append(drag.ghost);
     drag.el.classList.add('dragging');
   }
   drag.ghost.style.left = event.clientX - drag.off.x + 'px';
   drag.ghost.style.top = event.clientY - drag.off.y + 'px';
   for (const z of document.querySelectorAll('.drop-ok')) z.classList.remove('drop-ok');
-  dropZone(event)?.classList.add('drop-ok');
+  zoneAt(event.clientX, event.clientY)?.classList.add('drop-ok');
 }
-function dropZone(event) {
-  drag.ghost && (drag.ghost.style.display = 'none');
-  const el = document.elementFromPoint(event.clientX, event.clientY);
-  drag.ghost && (drag.ghost.style.display = '');
+function zoneAt(x, y) {
+  if (drag?.ghost) drag.ghost.style.display = 'none';
+  const el = document.elementFromPoint(x, y);
+  if (drag?.ghost) drag.ghost.style.display = '';
   return el?.closest('[data-zone]');
 }
 function onPointerUp(event) {
   if (!drag) return;
-  clearTimeout(drag.long);
+  clearTimeout(drag.timer);
   const d = drag;
   drag = null;
+  d.el.classList.remove('lifted');
   for (const z of document.querySelectorAll('.drop-ok')) z.classList.remove('drop-ok');
   if (!d.moved) {
-    if (d.previewed) { setTimeout(hidePreview, 1200); return; }
-    const obj = game.objs[d.id];
+    if (pendingMove) {
+      if (d.id === pendingMove) return finishPendingMove(null);
+      return finishPendingMove(event.target.closest('[data-zone]'));
+    }
     const zone = E.zoneOf(game, d.id) || '';
     if (game.phase === 'mulligan' && zone === `${me}.hand` && !game.players[me].mulligan) return toggleMulligan(d.id);
     if (zone.endsWith('.runes') && event.pointerType === 'mouse' && event.altKey) return dispatch({type: 'runeEnergy', id: d.id});
@@ -969,31 +1100,41 @@ function onPointerUp(event) {
   }
   d.ghost?.remove();
   d.el.classList.remove('dragging');
-  const target = (() => { const el = document.elementFromPoint(event.clientX, event.clientY); return el?.closest('[data-zone]'); })();
-  if (!target) return;
-  let to = target.dataset.zone;
-  const obj = game.objs[d.id];
-  const from = E.zoneOf(game, d.id);
-  if (!to || to === from) return;
+  const target = zoneAt(event.clientX, event.clientY);
+  if (target) moveCardTo(d.id, target.dataset.zone);
+}
+
+function moveCardTo(id, to) {
+  const obj = game.objs[id];
+  const from = E.zoneOf(game, id);
+  if (!obj || !to || to === from) return;
+  if (!canDrag(id)) return toast('Ezt a lapot nem mozgathatod.');
   if (/^bf\d$/.test(to)) to = `${to}.${obj.owner}`; // dropped on the battlefield card itself
-  // A player's own areas only take their own cards (except the shared chain).
+  // A player's own areas only take their own cards (the chain is shared).
   const zoneOwner = E.ownerOfZone(to);
   if (zoneOwner && zoneOwner !== obj.owner) to = to.replace(zoneOwner, obj.owner);
   if (from?.endsWith('.hand') || from?.endsWith('.champ')) {
-    if (to.endsWith('.base') || /^bf\d\.(fd\.)?p\d$/.test(to) || to === 'chain') return playCard(d.id, to);
+    if (to.endsWith('.base') || /^bf\d\.(fd\.)?p\d$/.test(to) || to === 'chain') return playCard(id, to);
   }
   const standardMove = E.isBoard(from || '') && E.isBoard(to) && (from.endsWith('.base') || to.endsWith('.base') || from.startsWith('bf')) && !to.includes('.fd.');
-  dispatch({type: 'move', ids: [d.id], to, exhaust: standardMove && isUnit(obj.code) && !obj.ex, enterExhausted: isUnit(obj.code) && !E.isBoard(from || '') && !to.endsWith('.hand')});
+  dispatch({type: 'move', ids: [id], to, exhaust: standardMove && isUnit(obj.code) && !obj.ex, enterExhausted: isUnit(obj.code) && !E.isBoard(from || '') && !to.endsWith('.hand')});
 }
 
 /* ---------- table events ---------- */
 function showTable() {
   $('lobby').hidden = true;
   $('table').hidden = false;
+  applyLayout();
   document.title = 'Riftbound · Asztal' + (room && room !== 'SOLO' ? ' · ' + room : '');
 }
 
 async function onTableClick(event) {
+  if (pendingMove && !event.target.closest('.card[data-id]')) {
+    const zoneEl = event.target.closest('[data-zone]');
+    if (zoneEl || !event.target.closest('button')) return finishPendingMove(zoneEl);
+  }
+  const runeChip = event.target.closest('[data-rune-dom]');
+  if (runeChip) { const r = runeChip.getBoundingClientRect(); return runeMenu(runeChip.dataset.runeOwner, runeChip.dataset.runeDom, r.left, r.bottom); }
   const pile = event.target.closest('[data-pile]');
   if (pile && !event.target.closest('.card[data-id]')) return openPile(pile.dataset.pile);
   const poolButton = event.target.closest('[data-pool]');
@@ -1038,6 +1179,7 @@ async function onTableClick(event) {
       return dispatch({type: 'mulligan', ids});
     }
     case 'pick-bf': return pickBattlefieldDialog();
+    case 'panel': return $('panel').classList.toggle('open');
     case 'swap': me = opp(); mulliganPick.clear(); return render(null);
     case 'rematch': return rematch();
     case 'add-power': {
@@ -1075,7 +1217,7 @@ function onKey(event) {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); return undo(); }
   const hovered = document.querySelector('.card[data-id]:hover')?.dataset.id;
   const key = event.key.toLowerCase();
-  if (key === 'escape') { closeMenu(); $('preview').hidden = true; return; }
+  if (key === 'escape') { closeMenu(); $('preview').hidden = true; if (pendingMove) finishPendingMove(null); return; }
   if (key === 'd') return dispatch({type: 'draw', n: 1});
   if (!hovered) return;
   if (key === 'e') dispatch({type: 'exhaust', ids: [hovered]});
@@ -1145,6 +1287,8 @@ async function init() {
   tableEl.addEventListener('pointerdown', onPointerDown);
   addEventListener('pointermove', onPointerMove);
   addEventListener('pointerup', onPointerUp);
+  addEventListener('touchmove', event => { if (drag?.armed) event.preventDefault(); }, {passive: false});
+  addEventListener('resize', () => { if (game && !$('table').hidden) { closeMenu(); render(null); } });
   addEventListener('pointercancel', () => { if (drag) { drag.ghost?.remove(); drag.el.classList.remove('dragging'); drag = null; } });
   tableEl.addEventListener('contextmenu', event => {
     const card = event.target.closest('.card[data-id]');
@@ -1158,7 +1302,10 @@ async function init() {
   tableEl.addEventListener('change', event => {
     if (event.target.id === 'autopay') localStorage.setItem('kp-play-autopay', event.target.checked ? '1' : '0');
   });
-  document.addEventListener('pointerdown', event => { if (!event.target.closest('#menu') && !event.target.closest('.card[data-id]')) closeMenu(); });
+  document.addEventListener('pointerdown', event => {
+    if (!event.target.closest('#menu') && !event.target.closest('.card[data-id]')) closeMenu();
+    if (mobile() && !event.target.closest('#panel') && !event.target.closest('#mbar') && !event.target.closest('dialog')) $('panel').classList.remove('open');
+  });
   addEventListener('keydown', onKey);
   $('undo').onclick = () => undo();
   $('sound').onclick = () => { soundOn = !soundOn; localStorage.setItem('kp-play-sound', soundOn ? '1' : '0'); renderTopbar(); };
