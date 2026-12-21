@@ -9,6 +9,7 @@ import {createHash} from 'node:crypto';
 import sharp from 'sharp';
 import {DESCRIPTOR_VERSION, DIM, Matcher, referenceEntries} from '../public/scan/core.js';
 import {loadDecks} from './decks.mjs';
+import {loadCommunity} from './community.mjs';
 
 const OUT = '_site';
 const CACHE = process.env.IMAGE_CACHE || '.cache/images';
@@ -264,7 +265,24 @@ async function decksOrPrevious(catalog) {
     return {fetchedAt: null, events: [], decks: []};
   }
 }
-const [prices, index, decks] = await Promise.all([loadPrices(catalog), buildIndex(catalog), decksOrPrevious(catalog)]);
+// Trending community decks (RiftAtlas): yesterday's snapshot is reused for decks already read.
+async function communityOrPrevious(catalog) {
+  let previous = null;
+  const snap = (process.env.HISTORY_DIR || '') + '/snapshot/community.json';
+  if (process.env.HISTORY_DIR && existsSync(snap)) { try { previous = JSON.parse(await readFile(snap, 'utf8')); } catch {} }
+  if (!previous && PREVIOUS_SITE) { try { previous = await fetchRetry(PREVIOUS_SITE + 'data/community.json', {tries: 2}); } catch {} }
+  if (SOURCE_DIR) return existsSync(SOURCE_DIR + '/community.json') ? JSON.parse(await readFile(SOURCE_DIR + '/community.json', 'utf8')) : (previous || {decks: []});
+  try {
+    const result = await loadCommunity(catalog, previous);
+    if (result.decks.length) return result;
+    throw new Error('no community decks');
+  } catch (error) {
+    log('community decks unavailable:', error.message);
+    return previous || {fetchedAt: null, decks: []};
+  }
+}
+const [prices, index, decks, community] = await Promise.all([loadPrices(catalog), buildIndex(catalog), decksOrPrevious(catalog), communityOrPrevious(catalog)]);
+log(`community: ${community.decks.length} decks`);
 log(`prices: ${Object.keys(prices.prices).length} cards · index: ${index.meta.codes.length} images, ${index.meta.failed.length} failed, ${Object.keys(index.meta.groups).length} look-alike groups`);
 
 await rm(OUT, {recursive: true, force: true});
@@ -273,6 +291,7 @@ await mkdir(OUT + '/data', {recursive: true});
 await writeFile(OUT + '/data/catalog.json', JSON.stringify(catalog));
 await writeFile(OUT + '/data/prices.json', JSON.stringify(prices));
 await writeFile(OUT + '/data/decks.json', JSON.stringify(decks));
+await writeFile(OUT + '/data/community.json', JSON.stringify(community));
 // Snapshot of today's catalogue and tournament decks on the "data" branch, so the deck generator's
 // ranking tests (tests/builder-ranking.mjs) can run on real data outside GitHub Pages.
 if (HISTORY_DIR) {
@@ -281,6 +300,7 @@ if (HISTORY_DIR) {
     ({code, name, type, supertype, domain, rarity, text, cmid, cost, might, power, tags, banned, promo, hasNormal, hasFoil}))};
   await writeFile(HISTORY_DIR + '/snapshot/catalog.json', JSON.stringify(slim));
   await writeFile(HISTORY_DIR + '/snapshot/decks.json', JSON.stringify(decks));
+  await writeFile(HISTORY_DIR + '/snapshot/community.json', JSON.stringify(community));
   await writeFile(HISTORY_DIR + '/snapshot/prices.json', JSON.stringify({exchangeRate: prices.exchangeRate, prices: prices.prices}));
 }
 const history = await buildHistory(catalog, prices).catch(error => { log('history failed:', error.message); return null; });
